@@ -108,7 +108,7 @@ function renderAlerts(rows) {
     const date = stamp.toLocaleDateString("en-US",{month:"short", day:"numeric",timeZone:"UTC"});
     const service = [a.protocol_type,a.service,a.flag].join(" / ");
     return `<tr${i >= 5 ? ' hidden' : ''}>
-      <td><a href="/alerts/${a.id}" aria-label="Inspect alert ${a.id}">#${a.id}</a>
+      <td><a href="/alerts/${a.id}${scope.checked ? "?include_simulation=1" : ""}" aria-label="Inspect alert ${a.id}">#${a.id}</a>
         ${a.source_type === "simulation" ? "<small>Simulation</small>" : ""}</td>
       <td>${safe(a.predicted_class)}${a.is_anomaly ? ' <span class="flag" title="Anomaly flag"><i data-lucide="radar" aria-hidden="true"></i><span class="sr">Anomaly</span></span>' : ""}
         <small title="${safe(service)}">${safe(service)}</small></td>

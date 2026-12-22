@@ -1,11 +1,14 @@
 """HTML page routes for SentinelIQ."""
 
-from flask import Blueprint, abort, render_template
+from pathlib import Path
+
+from flask import Blueprint, abort, render_template, send_file
 from flask_login import login_required
 
 from app.extensions import db
 from app.models import Alert
 from app.services.ml_service import ml_service
+from app.services.validation import MAX_FILE_BYTES, MAX_UPLOAD_ROWS
 from ml.domain import CLASS_DESCRIPTIONS, FEATURE_DESCRIPTIONS, PRESET_EXAMPLES, RECOMMENDED_ACTIONS, RISK_RULE_TEXT
 from ml.preprocess import CATEGORICAL_COLUMNS, FEATURE_COLUMNS
 
@@ -29,11 +32,20 @@ def analyze():
         "analyze.html",
         active_page="analyze",
         feature_columns=FEATURE_COLUMNS,
+        upload_limit=MAX_UPLOAD_ROWS,
+        upload_mb=MAX_FILE_BYTES // (1024 * 1024),
         categorical_columns=CATEGORICAL_COLUMNS,
         feature_descriptions=FEATURE_DESCRIPTIONS,
         presets=PRESET_EXAMPLES,
         risk_rule=RISK_RULE_TEXT,
     )
+
+
+@pages_bp.get("/analyze/sample.csv")
+@login_required
+def sample_csv():
+    sample = Path(__file__).resolve().parents[2] / "sample_data" / "demo_mixed.csv"
+    return send_file(sample, as_attachment=True, download_name="sentineliq-sample.csv")
 
 
 @pages_bp.route("/monitor")
@@ -82,7 +94,7 @@ def analytics():
 @login_required
 def performance():
     metrics = ml_service.get_metrics()
-    return render_template("performance.html", active_page="performance", has_metrics=bool(metrics))
+    return render_template("performance.html", active_page="performance", metrics=metrics)
 
 
 @pages_bp.route("/about")

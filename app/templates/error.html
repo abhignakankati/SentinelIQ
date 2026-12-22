@@ -1,20 +1,10 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}">
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ code }} · {{ title }} · SentinelIQ</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/sentineliq.css') }}">
-</head>
-<body>
-  <main class="content">
-    <section class="soc-card">
-      <p class="font-mono">SentinelIQ / {{ code }}</p>
-      <h1>{{ title }}</h1>
-      <p>{{ message }}</p>
-      <a class="btn btn-accent" href="{{ url_for('pages.overview') }}">Return to dashboard</a>
-    </section>
-  </main>
-</body>
-</html>
+{% extends "base.html" %}
+{% block title %}{{ code }} · {{ title }}{% endblock %}
+{% block content %}
+<section class="panel block stack">
+  <strong class="link">SentinelIQ / {{ code }}</strong>
+  <h1>{{ title }}</h1>
+  <p>{{ message }}</p>
+  <a class="action" href="{{ url_for('pages.overview') }}">Return to dashboard</a>
+</section>
+{% endblock %}

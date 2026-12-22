@@ -61,3 +61,65 @@ def test_overview_risk_and_queue_scope(client):
         assert sum(i["count"] for i in data["risk_distribution"]) == len(data["latest_alerts"])
     page = client.get("/alerts?include_simulation=1")
     assert re.search(r'<input[^>]+id="includeSimulation"[^>]+\bchecked\b', page.text)
+
+
+def test_workspace_pages_load_offline(client):
+    for path in ("/analyze", "/alerts", "/monitor", "/analytics", "/performance", "/about"):
+        page = client.get(path)
+        assert page.status_code == 200
+        parser = Resources()
+        parser.feed(page.text)
+        assert "'unsafe-inline'" not in page.headers["Content-Security-Policy"]
+        assert parser.assets and all(url.startswith("/static/") for url in parser.assets)
+        for url in parser.assets:
+            assert client.get(url).status_code == 200
+
+
+def test_sample_download_matches_form(client):
+    from ml.preprocess import FEATURE_COLUMNS
+    import csv
+    import io
+
+    html = client.get("/analyze").text
+    assert html.count("<fieldset>") == 4
+    assert html.count("data-preset=") == 3
+    for name in FEATURE_COLUMNS:
+        assert html.count(f'id="f_{name}"') == 1
+    response = client.get("/analyze/sample.csv")
+    assert response.status_code == 200
+    assert "attachment" in response.headers["Content-Disposition"]
+    rows = list(csv.reader(io.StringIO(response.text)))
+    assert rows[0] == FEATURE_COLUMNS and len(rows) > 1
+
+
+def test_detail_does_not_offer_inactive_queue_filter(client):
+    from ml.domain import PRESET_EXAMPLES
+    with client.session_transaction() as session:
+        token = session["_csrf"] = secrets.token_urlsafe()
+    record = PRESET_EXAMPLES["dos_syn_flood"]["data"]
+    result = client.post("/api/analyze/manual", json=record, headers={"X-CSRFToken": token})
+    detail = client.get("/alerts/" + str(result.json["alert_id"]))
+    assert detail.status_code == 200
+    assert "Include simulation" not in detail.text
+    assert 'id="triage"' in detail.text
+    Resources().feed(detail.text)
+
+
+def test_format_time_supports_offsets_and_sqlite_utc():
+    from pathlib import Path
+    import shutil
+    import subprocess
+
+    if not shutil.which("node"):
+        pytest.skip("Node is needed to run browser date helpers")
+    helpers = Path(__file__).resolve().parents[1] / "app/static/js/sentineliq.js"
+    check = """
+    global.window = global;
+    global.localStorage = {getItem: () => null};
+    global.document = {documentElement:{setAttribute(){}},getElementById:()=>null};
+    require(process.argv[1]);
+    const time = SentinelIQ.formatTime;
+    const utc = time("2026-01-01T09:00:00");
+    if (utc !== time("2026-01-01T10:00:00+01:00") || utc !== time("2026-01-01T09:00:00Z")) process.exit(1);
+    """
+    subprocess.run(["node", "-e", check, str(helpers)], check=True)

@@ -1,109 +1,20 @@
-<!DOCTYPE html>
+{% from "components.html" import brand, icon %}
+<!doctype html>
 <html lang="en" data-theme="dark">
 <head>
-  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}">
-  <meta charset="UTF-8" />
-  <meta name="csrf-token" content="{{ csrf_token() }}">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{% block title %}SentinelIQ{% endblock %} — Intrusion Detection &amp; Alert Triage</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}">
-  <script src="{{ url_for('static', filename='vendor/lucide.min.js') }}"></script>
-  <script src="{{ url_for('static', filename='vendor/chart.umd.js') }}"></script>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/sentineliq.css') }}" />
-</head>
-<body>
-  <div class="app-shell">
-    <aside class="sidebar" id="sidebar">
-      <a href="{{ url_for('pages.overview') }}" class="sidebar-brand">
-        <span class="brand-mark"><i data-lucide="shield-alert"></i></span>
-        <span>
-          <span class="brand-title">SentinelIQ</span>
-          <span class="brand-sub">Alert Triage Platform</span>
-        </span>
-      </a>
-
-      <nav class="sidebar-nav" aria-label="Main navigation">
-        <div class="nav-section-label">Operations</div>
-        <a href="{{ url_for('pages.overview') }}" class="nav-link {% if active_page == 'overview' %}active{% endif %}">
-          <i data-lucide="layout-dashboard"></i><span>Overview</span>
-        </a>
-        <a href="{{ url_for('pages.analyze') }}" class="nav-link {% if active_page == 'analyze' %}active{% endif %}">
-          <i data-lucide="file-scan"></i><span>Analyze</span>
-        </a>
-        <a href="{{ url_for('pages.monitor') }}" class="nav-link {% if active_page == 'monitor' %}active{% endif %}">
-          <i data-lucide="activity"></i><span>Live Monitor</span>
-        </a>
-        <a href="{{ url_for('pages.alerts') }}" class="nav-link {% if active_page == 'alerts' %}active{% endif %}">
-          <i data-lucide="bell-ring"></i><span>Alerts</span>
-        </a>
-
-        <div class="nav-section-label">Insights</div>
-        <a href="{{ url_for('pages.analytics') }}" class="nav-link {% if active_page == 'analytics' %}active{% endif %}">
-          <i data-lucide="bar-chart-3"></i><span>Analytics</span>
-        </a>
-        <a href="{{ url_for('pages.performance') }}" class="nav-link {% if active_page == 'performance' %}active{% endif %}">
-          <i data-lucide="cpu"></i><span>Model Performance</span>
-        </a>
-        <a href="{{ url_for('pages.about') }}" class="nav-link {% if active_page == 'about' %}active{% endif %}">
-          <i data-lucide="info"></i><span>About</span>
-        </a>
-      </nav>
-
-      <div class="sidebar-footer">
-        NSL-KDD record triage only. No live packet capture or automatic blocking.
-      </div>
-    </aside>
-
-    <div class="main-area">
-      <header class="topbar">
-        <div class="topbar-left">
-          <button type="button" class="btn btn-sm mobile-menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')" aria-label="Toggle navigation">
-            <i data-lucide="menu"></i>
-          </button>
-          <h1 class="topbar-title">{% block page_title %}Overview{% endblock %}</h1>
-        </div>
-
-        <div class="topbar-right">
-          <button type="button" class="btn btn-sm" onclick="SentinelIQ.toggleTheme()" aria-label="Toggle color theme">
-            <i data-lucide="sun-moon"></i>
-            <span id="themeToggleLabel">Light</span>
-          </button>
-
-          {% if current_user.is_authenticated %}
-          <span class="badge badge-neutral" title="Signed-in account">
-            <i data-lucide="user" style="width:13px;height:13px;"></i>
-            <span>{{ current_user.username }} ({{ current_user.role }})</span>
-          </span>
-          <form method="post" action="{{ url_for('auth.logout') }}" style="margin:0;">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button type="submit" class="btn btn-sm">
-              <i data-lucide="log-out"></i>
-              <span>Sign out</span>
-            </button>
-          </form>
-          {% endif %}
-        </div>
-      </header>
-
-      <main class="content">
-        {% if active_page in ('analytics', 'alerts') %}
-        <label class="simulation-filter">
-          <input type="checkbox" id="includeSimulation" name="include_simulation" autocomplete="off"
-                 {% if request.args.get("include_simulation") == "1" %}checked{% endif %}>
-          Include simulation
-        </label>
-        {% endif %}
-        {% block content %}{% endblock %}
-      </main>
-    </div>
-  </div>
-
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Sign in{% endblock %} · SentinelIQ</title>
+  <link rel="icon" href="{{ url_for('static',filename='favicon.svg') }}">
+  {% for css in ['fonts','sentineliq','pages'] %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/' ~ css ~ '.css') }}">
+  {% endfor %}
   <script src="{{ url_for('static', filename='js/sentineliq.js') }}"></script>
-  <script>
-    document.addEventListener("DOMContentLoaded", () => {
-      SentinelIQ.refreshIcons();
-    });
-  </script>
-  {% block scripts %}{% endblock %}
+  <script defer src="{{ url_for('static', filename='vendor/lucide.min.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/login.js') }}"></script>
+</head>
+<body class="entry">
+  <header>{{ brand() }}<button class="square" id="theme" aria-label="Toggle color theme">{{ icon('sun') }}{{ icon('moon') }}</button></header>
+  <main>{% block content %}{% endblock %}</main>
 </body>
 </html>

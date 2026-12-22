@@ -1,115 +1,15 @@
-{% extends "base.html" %}
+{% extends "workspace.html" %}
+{% from "components.html" import heading,panel,state,icon %}
+{% set page_script = 'analytics' %}
 {% block title %}Analytics{% endblock %}
-{% block page_title %}Traffic &amp; Alert Analytics{% endblock %}
-
 {% block content %}
-<div class="space-y">
-  <div id="analyticsError" class="error-banner" style="display:none;"></div>
-  <div id="analyticsLoading" class="state-box"><span class="spinner"></span>Loading analytics from database...</div>
-
-  <div id="analyticsContent" class="grid-2" style="display:none;">
-    <div class="soc-card">
-      <h2 class="soc-card-title" style="margin-bottom:10px;"><i data-lucide="network"></i> Threats by Protocol</h2>
-      <div id="protoEmpty" class="state-box" style="display:none;">No threat records logged yet.</div>
-      <div class="chart-box" id="protoWrap"><canvas id="protoChart"></canvas></div>
-    </div>
-
-    <div class="soc-card">
-      <h2 class="soc-card-title" style="margin-bottom:10px;"><i data-lucide="server"></i> Top Targeted Services</h2>
-      <div id="svcEmpty" class="state-box" style="display:none;">No threat records logged yet.</div>
-      <div class="chart-box" id="svcWrap"><canvas id="svcChart"></canvas></div>
-    </div>
-
-    <div class="soc-card">
-      <h2 class="soc-card-title" style="margin-bottom:10px;"><i data-lucide="flag"></i> Threats by Connection Flag</h2>
-      <div id="flagEmpty" class="state-box" style="display:none;">No threat records logged yet.</div>
-      <div class="chart-box" id="flagWrap"><canvas id="flagChart"></canvas></div>
-    </div>
-
-    <div class="soc-card">
-      <h2 class="soc-card-title" style="margin-bottom:10px;"><i data-lucide="shield-alert"></i> Alert Risk Distribution</h2>
-      <div id="riskEmpty" class="state-box" style="display:none;">No alerts generated yet.</div>
-      <div class="chart-box" id="riskWrap"><canvas id="riskChart"></canvas></div>
-    </div>
-  </div>
+{% call heading('Traffic analytics','Threat counts by connection type and alert severity.') %}
+  <button class="secondary" id="reload">{{ icon('refresh-cw') }}Refresh</button>
+{% endcall %}
+{{ state('Loading traffic summaries…') }}
+<div id="data" class="duo" hidden>
+  {% for name,title,glyph in [('by_protocol','Threats by protocol','network'),('risk_distribution','Alert risk','shield-alert'),('by_service','Top targeted services','server'),('by_flag','Connection flags','flag')] %}
+    {% call panel(title,glyph) %}<ul id="{{ name }}" class="bars"></ul>{% endcall %}
+  {% endfor %}
 </div>
-{% endblock %}
-
-{% block scripts %}
-<script>
-let charts = {};
-let lastData = null;
-
-function renderBar(id, emptyId, wrapId, items, barColors) {
-  const empty = document.getElementById(emptyId);
-  const wrap = document.getElementById(wrapId);
-  const total = (items || []).reduce((s, x) => s + x.count, 0);
-  if (!items || !items.length || total === 0) {
-    empty.style.display = "block";
-    wrap.style.display = "none";
-    return;
-  }
-  empty.style.display = "none";
-  wrap.style.display = "block";
-  if (charts[id]) charts[id].destroy();
-  const c = SentinelIQ.chartColors();
-  charts[id] = new Chart(document.getElementById(id), {
-    type: "bar",
-    data: {
-      labels: items.map(x => x.label),
-      datasets: [{
-        label: "Records",
-        data: items.map(x => x.count),
-        backgroundColor: barColors || c.accent,
-        borderRadius: 5
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { ticks: { color: c.text }, grid: { display: false } },
-        y: { beginAtZero: true, ticks: { color: c.text, precision: 0 }, grid: { color: c.grid } }
-      }
-    }
-  });
-}
-
-function renderAll(data) {
-  const c = SentinelIQ.chartColors();
-  renderBar("protoChart", "protoEmpty", "protoWrap", data.by_protocol, c.accent);
-  renderBar("svcChart", "svcEmpty", "svcWrap", data.by_service, c.high);
-  renderBar("flagChart", "flagEmpty", "flagWrap", data.by_flag, c.purple);
-  renderBar(
-    "riskChart",
-    "riskEmpty",
-    "riskWrap",
-    data.risk_distribution,
-    [c.critical, c.high, c.medium, c.low]
-  );
-}
-
-async function loadAnalytics() {
-  try {
-    const scope = document.getElementById("includeSimulation").checked ? "?include_simulation=1" : "";
-    const data = await SentinelIQ.apiFetch("/api/analytics" + scope);
-    lastData = data;
-    document.getElementById("analyticsLoading").style.display = "none";
-    document.getElementById("analyticsContent").style.display = "grid";
-    renderAll(data);
-  } catch (err) {
-    document.getElementById("analyticsLoading").style.display = "none";
-    const e = document.getElementById("analyticsError");
-    e.textContent = err.message;
-    e.style.display = "block";
-  }
-}
-
-window.addEventListener("sentineliq:theme-change", () => {
-  if (lastData) renderAll(lastData);
-});
-document.getElementById("includeSimulation").addEventListener("change", () => loadAnalytics());
-document.addEventListener("DOMContentLoaded", loadAnalytics);
-</script>
 {% endblock %}

@@ -1,245 +1,76 @@
-{% extends "base.html" %}
-{% block title %}Model Performance{% endblock %}
-{% block page_title %}Model Performance &amp; Honest Evaluation{% endblock %}
-
+{% extends "workspace.html" %}
+{% from "components.html" import panel,icon,heading,metric %}
+{% set page_script = "performance" %}
+{% block title %}Model performance{% endblock %}
+{% macro percentage(value) %}{{ '%.2f%%'|format(value*100) }}{% endmacro %}
 {% block content %}
-<div class="space-y">
-  <div id="perfError" class="error-banner" style="display:none;"></div>
-  <div id="perfLoading" class="state-box"><span class="spinner"></span>Loading evaluation results from models/metrics.json...</div>
-
-  <div id="perfContent" class="space-y" style="display:none;">
-    <div class="info-banner" id="selectionBanner"></div>
-
-    <div class="kpi-grid">
-      <div class="soc-card">
-        <div class="kpi-label">Selected Model (KDDTest+ Acc.)</div>
-        <div class="kpi-value font-mono" id="mAcc">-</div>
-        <div class="kpi-sub" id="mWinnerName">-</div>
-      </div>
-      <div class="soc-card">
-        <div class="kpi-label">KDDTest+ Macro F1</div>
-        <div class="kpi-value font-mono" id="mMacroF1" style="color:var(--accent);">-</div>
-        <div class="kpi-sub">Equal weight across 5 classes</div>
-      </div>
-      <div class="soc-card">
-        <div class="kpi-label">KDDTest+ False Positive Rate</div>
-        <div class="kpi-value font-mono" id="mFPR" style="color:var(--medium);">-</div>
-        <div class="kpi-sub">Normal rows flagged as attack</div>
-      </div>
-      <div class="soc-card">
-        <div class="kpi-label">Isolation Forest Attack Flag</div>
-        <div class="kpi-value font-mono" id="mIsoAttack" style="color:var(--high);">-</div>
-        <div class="kpi-sub">Normal flagged: <span id="mIsoNormal">-</span></div>
-      </div>
-    </div>
-
-    <div class="soc-card">
-      <h2 class="soc-card-title" style="margin-bottom:10px;"><i data-lucide="git-compare"></i> Experiment Comparison (Validation Macro F1 vs. KDDTest+ Macro F1)</h2>
-      <div class="chart-box"><canvas id="expChart"></canvas></div>
-      <div class="table-wrap" style="margin-top:16px;">
-        <table class="soc-table">
-          <thead>
-            <tr>
-              <th>Experiment</th>
-              <th>Imbalance</th>
-              <th>Val Macro F1</th>
-              <th>Val FPR</th>
-              <th>Test Accuracy</th>
-              <th>Test Macro F1</th>
-              <th>Test FPR</th>
-            </tr>
-          </thead>
-          <tbody id="expTableBody"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="grid-2">
-      <div class="soc-card">
-        <h2 class="soc-card-title" style="margin-bottom:10px;"><i data-lucide="target"></i> Selected Model Per-Class Metrics (KDDTest+)</h2>
-        <div class="chart-box"><canvas id="perClassChart"></canvas></div>
-      </div>
-
-      <div class="soc-card">
-        <h2 class="soc-card-title" style="margin-bottom:10px;"><i data-lucide="grid"></i> Confusion Matrix (KDDTest+)</h2>
-        <div class="table-wrap" id="cmWrap"></div>
-      </div>
-    </div>
-
-    <div class="grid-asymmetric">
-      <div class="soc-card">
-        <h2 class="soc-card-title" style="margin-bottom:10px;"><i data-lucide="list-ordered"></i> Top 15 Feature Importances</h2>
-        <div class="chart-box-tall"><canvas id="featChart"></canvas></div>
-      </div>
-
-      <div class="space-y">
-        <div class="soc-card">
-          <h2 class="soc-card-title" style="margin-bottom:8px;"><i data-lucide="sliders"></i> Threshold Tuning Summary</h2>
-          <div id="tuningBox" style="font-size:13px;color:var(--text-muted);" class="space-y"></div>
-        </div>
-        <div class="soc-card">
-          <h2 class="soc-card-title" style="margin-bottom:8px;"><i data-lucide="alert-triangle"></i> Known Limitations</h2>
-          <ul id="limitationsList" style="margin:0;padding-left:18px;font-size:13px;color:var(--text-muted);" class="space-y"></ul>
-        </div>
-      </div>
+{{ heading('Model performance',metrics.selected_model_name if metrics else 'Evaluation results') }}
+{% if not metrics %}
+<section class="notice">No evaluation results yet. Run <code>python train_model.py</code> to train and evaluate the model.</section>
+{% else %}
+{% set m = metrics %}
+{% set test = m.selected_test_metrics %}
+{% set tt = m.threshold_tuning %}
+{% set chosen = m.experiments|selectattr('id','equalto',m.selected_model_id)|first %}
+<div class="metrics">
+  {% for name,value,note,glyph,tone in [
+    ('Accuracy',percentage(test.accuracy),'KDDTest+','target','cyan'),
+    ('Macro F1','%.4f'|format(test.macro_f1),'Equal class weighting','chart-column','green'),
+    ('False positive rate',percentage(test.false_positive_rate),'Normal records flagged','shield-alert','orange'),
+    ('Anomaly detector',percentage(m.isolation_forest.test_attack_flag_rate),'Attacks flagged by Isolation Forest','scan-line','red')] %}
+    <section class="panel metric {{ tone }}"><h2><span class="tile">{{ icon(glyph) }}</span>{{ name }}</h2><strong>{{ value }}</strong><p>{{ note }}</p></section>
+  {% endfor %}
+</div>
+<div class="stack" id="evaluation">
+  <div class="notice caution">{{ icon('triangle-alert') }}<span>Low recall on KDDTest+. The model detected {{ percentage(test.per_class.R2L.recall) }} of R2L and {{ percentage(test.per_class.U2R.recall) }} of U2R attacks.</span></div>
+  <div class="duo">
+    {% call panel('Per-class metrics','chart-column') %}
+      <figure class="graph"><canvas role="img" id="perClassChart"></canvas></figure>
+      <table class="compact" id="classTable"><thead><tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1</th></tr></thead><tbody>
+        {% for name in m.classes %}{% set row=test.per_class[name] %}
+          <tr><td>{{ name }}</td><td>{{ percentage(row.precision) }}</td><td>{{ percentage(row.recall) }}</td><td>{{ percentage(row.f1) }}</td></tr>
+        {% endfor %}
+      </tbody></table>
+    {% endcall %}
+    {% call panel('Confusion matrix','grid-3x3') %}
+      <p>Rows show actual classes. Columns show model predictions on KDDTest+.</p>
+      <table class="compact matrix"><thead><tr><th aria-label="Actual class"></th>{% for name in m.classes %}<th>{{ name }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for row in test.confusion_matrix %}{% set i=loop.index0 %}
+          <tr><th scope="row">{{ m.classes[i] }}</th>{% for cell in row %}
+            <td class="{{ 'hit' if i==loop.index0 else 'miss' if cell else '' }}">{{ cell }}</td>
+          {% endfor %}</tr>
+        {% endfor %}</tbody>
+      </table>
+      <p>Diagonal cells show correct classifications.</p>
+      <p>Isolation Forest flagged {{ percentage(m.isolation_forest.test_normal_flag_rate) }} of normal records.</p>
+    {% endcall %}
+  </div>
+  {% call panel('Experiment comparison','git-compare') %}
+    <p>Selected by validation macro F1 on KDDTrain+. Test results below use the default thresholds.</p>
+    <p>{{ '{:,}'.format(m.split_info.subtrain_rows) }} training rows · {{ '{:,}'.format(m.split_info.validation_rows) }} validation rows · {{ '{:,}'.format(m.split_info.test_rows) }} test rows</p>
+    <figure class="graph"><canvas role="img" id="expChart"></canvas></figure>
+    <table class="responsive" id="experiments"><thead><tr><th>Experiment</th><th>Strategy</th><th>Val F1</th><th>Val FPR</th><th>Test accuracy</th><th>Test F1</th><th>Test FPR</th></tr></thead><tbody>
+    {% for e in m.experiments %}
+      <tr data-key="{{ e.id }}"><td>{{ e.name }} {% if e.id==m.selected_model_id %}<span class="badge low">Selected</span>{% endif %}</td>
+        <td>{{ e.imbalance_strategy }}</td><td>{{ '%.4f'|format(e.validation.macro_f1) }}</td><td>{{ percentage(e.validation.false_positive_rate) }}</td>
+        <td>{{ percentage(e.test_default_threshold.accuracy) }}</td><td>{{ '%.4f'|format(e.test_default_threshold.macro_f1) }}</td><td>{{ percentage(e.test_default_threshold.false_positive_rate) }}</td></tr>
+    {% endfor %}</tbody></table>
+  {% endcall %}
+  <div class="duo">
+    {% call panel('Feature importance','list-ordered') %}
+      <figure class="graph tall"><canvas role="img" id="importance" data-features='{{ m.feature_importance[:15]|tojson }}'></canvas></figure>
+    {% endcall %}
+    <div class="stack">
+      {% call panel('Threshold tuning','sliders-horizontal') %}
+        <p>{{ 'Validation-tuned multipliers applied.' if tt.applied else 'Default thresholds retained.' }}</p>
+        <table class="compact"><thead><tr><th>Macro F1</th><th>Default</th><th>Tuned</th></tr></thead>
+        <tbody><tr><td>Validation</td><td>{{ '%.4f'|format(tt.validation_before.macro_f1) }}</td><td>{{ '%.4f'|format(tt.validation_after.macro_f1) }}</td></tr>
+        <tr><td>KDDTest+</td><td>{{ '%.4f'|format(chosen.test_default_threshold.macro_f1) }}</td><td>{{ '%.4f'|format(tt.test_after.macro_f1) }}</td></tr></tbody></table>
+        <p>{% for name,value in tt.multipliers.items() %}{{ name }} × {{ value }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+      {% endcall %}
+      {% call panel('Known limitations','circle-alert') %}<ul class="steps">{% for text in m.known_limitations %}<li>{{ text }}</li>{% endfor %}</ul>{% endcall %}
     </div>
   </div>
 </div>
-{% endblock %}
-
-{% block scripts %}
-<script>
-let charts = {};
-let lastMetrics = null;
-
-function renderPerf(m) {
-  const c = SentinelIQ.chartColors();
-  const test = m.selected_test_metrics;
-  const iso = m.isolation_forest;
-
-  document.getElementById("selectionBanner").innerHTML =
-    `<strong>Model selection rule:</strong> ${SentinelIQ.escapeHtml(m.selection_criterion)}. ` +
-    `Split: <span class="font-mono">${m.split_info.subtrain_rows.toLocaleString()}</span> sub-train / ` +
-    `<span class="font-mono">${m.split_info.validation_rows.toLocaleString()}</span> val / ` +
-    `<span class="font-mono">${m.split_info.test_rows.toLocaleString()}</span> KDDTest+.`;
-
-  document.getElementById("mAcc").textContent = SentinelIQ.formatPct(test.accuracy, 2);
-  document.getElementById("mWinnerName").textContent = m.selected_model_name;
-  document.getElementById("mMacroF1").textContent = Number(test.macro_f1).toFixed(4);
-  document.getElementById("mFPR").textContent = SentinelIQ.formatPct(test.false_positive_rate, 2);
-  document.getElementById("mIsoAttack").textContent = SentinelIQ.formatPct(iso.test_attack_flag_rate, 1);
-  document.getElementById("mIsoNormal").textContent = SentinelIQ.formatPct(iso.test_normal_flag_rate, 1);
-
-  // Experiments bar chart
-  if (charts.exp) charts.exp.destroy();
-  charts.exp = new Chart(document.getElementById("expChart"), {
-    type: "bar",
-    data: {
-      labels: m.experiments.map(e => e.id),
-      datasets: [
-        { label: "Validation Macro F1", data: m.experiments.map(e => Number((e.validation.macro_f1 * 100).toFixed(2))), backgroundColor: c.accent },
-        { label: "KDDTest+ Macro F1 (default threshold)", data: m.experiments.map(e => Number((e.test_default_threshold.macro_f1 * 100).toFixed(2))), backgroundColor: c.purple }
-      ]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { labels: { color: c.text } } },
-      scales: {
-        x: { ticks: { color: c.text }, grid: { display: false } },
-        y: { beginAtZero: true, max: 100, ticks: { color: c.text }, grid: { color: c.grid } }
-      }
-    }
-  });
-
-  document.getElementById("expTableBody").innerHTML = m.experiments.map(e => `
-    <tr>
-      <td><strong>${SentinelIQ.escapeHtml(e.name)}</strong>${e.id === m.selected_model_id ? ' <span class="badge badge-accent">Selected</span>' : ''}</td>
-      <td class="font-mono">${SentinelIQ.escapeHtml(e.imbalance_strategy)}</td>
-      <td class="font-mono">${e.validation.macro_f1.toFixed(4)}</td>
-      <td class="font-mono">${SentinelIQ.formatPct(e.validation.false_positive_rate, 2)}</td>
-      <td class="font-mono">${SentinelIQ.formatPct(e.test_default_threshold.accuracy, 2)}</td>
-      <td class="font-mono">${e.test_default_threshold.macro_f1.toFixed(4)}</td>
-      <td class="font-mono">${SentinelIQ.formatPct(e.test_default_threshold.false_positive_rate, 2)}</td>
-    </tr>
-  `).join("");
-
-  // Per-class chart
-  if (charts.perClass) charts.perClass.destroy();
-  const classes = m.classes;
-  charts.perClass = new Chart(document.getElementById("perClassChart"), {
-    type: "bar",
-    data: {
-      labels: classes,
-      datasets: [
-        { label: "Precision (%)", data: classes.map(cls => Number((test.per_class[cls].precision * 100).toFixed(1))), backgroundColor: c.accent },
-        { label: "Recall (%)", data: classes.map(cls => Number((test.per_class[cls].recall * 100).toFixed(1))), backgroundColor: c.low },
-        { label: "F1 (%)", data: classes.map(cls => Number((test.per_class[cls].f1 * 100).toFixed(1))), backgroundColor: c.high }
-      ]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { labels: { color: c.text } } },
-      scales: {
-        x: { ticks: { color: c.text }, grid: { display: false } },
-        y: { beginAtZero: true, max: 100, ticks: { color: c.text }, grid: { color: c.grid } }
-      }
-    }
-  });
-
-  // Confusion matrix HTML table (heat shading from real values)
-  const cm = test.confusion_matrix;
-  const maxVal = Math.max(1, ...cm.flat());
-  let html = `<table class="soc-table"><thead><tr><th>Actual \\ Pred</th>${classes.map(cls => `<th style="text-align:center;">${SentinelIQ.escapeHtml(cls)}</th>`).join("")}</tr></thead><tbody>`;
-  cm.forEach((row, rIdx) => {
-    html += `<tr><td><strong>${SentinelIQ.escapeHtml(classes[rIdx])}</strong></td>`;
-    row.forEach((val, cIdx) => {
-      const alpha = Math.min(0.85, (val / maxVal) * 0.8 + (val > 0 ? 0.08 : 0));
-      const bg = rIdx === cIdx ? `rgba(34,211,238,${alpha})` : `rgba(239,68,68,${val > 0 ? alpha * 0.65 : 0})`;
-      html += `<td class="font-mono" style="text-align:center;background:${bg};font-weight:${rIdx === cIdx ? 700 : 400};">${val.toLocaleString()}</td>`;
-    });
-    html += `</tr>`;
-  });
-  html += `</tbody></table>`;
-  document.getElementById("cmWrap").innerHTML = html;
-
-  // Feature importance top 15
-  const feats = (m.feature_importance || []).slice(0, 15).reverse();
-  if (charts.feat) charts.feat.destroy();
-  charts.feat = new Chart(document.getElementById("featChart"), {
-    type: "bar",
-    data: {
-      labels: feats.map(f => f.feature),
-      datasets: [{
-        label: "Relative Importance (%)",
-        data: feats.map(f => Number((f.importance * 100).toFixed(2))),
-        backgroundColor: c.accent
-      }]
-    },
-    options: {
-      indexAxis: "y",
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { ticks: { color: c.text }, grid: { color: c.grid } },
-        y: { ticks: { color: c.text }, grid: { display: false } }
-      }
-    }
-  });
-
-  // Threshold tuning
-  const tt = m.threshold_tuning;
-  document.getElementById("tuningBox").innerHTML = `
-    <div>Applied to active model: <strong style="color:var(--text);">${tt.applied ? "Yes (improved validation Macro F1)" : "No (default thresholds kept)"}</strong></div>
-    <div>Validation Macro F1: <span class="font-mono">${tt.validation_before.macro_f1.toFixed(4)} &rarr; ${tt.validation_after.macro_f1.toFixed(4)}</span></div>
-    <div>KDDTest+ Macro F1: <span class="font-mono">${m.experiments.find(e => e.id === m.selected_model_id).test_default_threshold.macro_f1.toFixed(4)} &rarr; ${tt.test_after.macro_f1.toFixed(4)}</span></div>
-    <div style="margin-top:6px;">Multipliers: <span class="font-mono">${SentinelIQ.escapeHtml(JSON.stringify(tt.multipliers))}</span></div>
-  `;
-
-  document.getElementById("limitationsList").innerHTML = (m.known_limitations || [])
-    .map(item => `<li>${SentinelIQ.escapeHtml(item)}</li>`).join("");
-}
-
-async function loadMetrics() {
-  try {
-    const m = await SentinelIQ.apiFetch("/api/metrics");
-    lastMetrics = m;
-    document.getElementById("perfLoading").style.display = "none";
-    document.getElementById("perfContent").style.display = "block";
-    renderPerf(m);
-  } catch (err) {
-    document.getElementById("perfLoading").style.display = "none";
-    const e = document.getElementById("perfError");
-    e.textContent = err.message;
-    e.style.display = "block";
-  }
-}
-
-window.addEventListener("sentineliq:theme-change", () => {
-  if (lastMetrics) renderPerf(lastMetrics);
-});
-document.addEventListener("DOMContentLoaded", loadMetrics);
-</script>
+{% endif %}
 {% endblock %}

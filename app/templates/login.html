@@ -1,73 +1,35 @@
-<!DOCTYPE html>
-<html lang="en" data-theme="dark">
-<head>
-  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}">
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sign In — SentinelIQ</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}">
-  <script src="{{ url_for('static', filename='vendor/lucide.min.js') }}"></script>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/sentineliq.css') }}" />
-</head>
-<body style="display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;">
-  <div style="width:100%;max-width:410px;">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
-      <div style="display:flex;align-items:center;gap:10px;">
-        <span class="brand-mark"><i data-lucide="shield-alert"></i></span>
-        <div>
-          <div class="brand-title" style="font-size:20px;">SentinelIQ</div>
-          <div class="brand-sub">Network Intrusion Detection &amp; Alert Triage</div>
-        </div>
-      </div>
-      <button type="button" class="btn btn-sm" onclick="SentinelIQ.toggleTheme()" aria-label="Toggle theme">
-        <i data-lucide="sun-moon"></i>
-        <span id="themeToggleLabel">Light</span>
-      </button>
+{% extends "base.html" %}
+{% block content %}
+<div class="signin panel">
+  <div class="signal">
+    <div class="scanner" aria-hidden="true">
+      <svg viewBox="0 0 300 300" fill="none" stroke="currentColor">
+        {% for r in [50,80,110,140] %}<circle cx="150" cy="150" r="{{ r }}"/>{% endfor %}
+        <path d="M0 150h300M150 0v300M50 50l200 200M50 250 250 50" stroke-dasharray="4 6"/>
+        <path class="beam" d="M150 150 150 10A140 140 0 0 1 271 80Z"/>
+        <g class="blips"><circle cx="84" cy="105" r="4"/><circle cx="225" cy="231" r="4"/><circle cx="209" cy="58" r="5"/></g>
+      </svg>
+      {{ icon('shield-check') }}
     </div>
-
-    <div class="soc-card">
-      <h1 style="margin:0 0 6px;font-size:18px;font-weight:600;">Sign in to your workspace</h1>
-      <p style="margin:0 0 18px;font-size:13px;color:var(--text-muted);">
-        Classify NSL-KDD connection records, triage alerts, and inspect SHAP explanations.
-      </p>
-
-      {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-          {% for category, msg in messages %}
-            <div class="{% if category == 'error' %}error-banner{% else %}info-banner{% endif %}" style="margin-bottom:14px;">
-              {{ msg }}
-            </div>
-          {% endfor %}
-        {% endif %}
-      {% endwith %}
-
-      <form method="post" action="{{ request.full_path if request.args.get('next') else url_for('auth.login') }}" class="space-y">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <div>
-          <label class="label" for="username">Username</label>
-          <input class="input" id="username" name="username" type="text" required autocomplete="username" value="{{ username or '' }}" placeholder="Enter username" />
-        </div>
-        <div>
-          <label class="label" for="password">Password</label>
-          <input class="input" id="password" name="password" type="password" required autocomplete="current-password" placeholder="Enter password" />
-        </div>
-        <button type="submit" class="btn btn-accent" style="width:100%;padding:10px 16px;">
-          <i data-lucide="log-in"></i>
-          <span>Sign in</span>
-        </button>
-      </form>
-      {% if demo_accounts %}
-        <aside class="info-banner">
-          <strong>Demo accounts</strong>
-          {% for username, password in demo_accounts.items() %}
-            <p>{{ username }} / <code>{{ password }}</code></p>
-          {% endfor %}
-        </aside>
-      {% endif %}
-
-    </div>
+    <h2>Network threat analysis</h2>
+    <p>Classify connection records, examine model decisions and triage alerts in one workspace.</p>
   </div>
-  <script src="{{ url_for('static', filename='js/sentineliq.js') }}"></script>
-  <script>document.addEventListener("DOMContentLoaded", () => SentinelIQ.refreshIcons());</script>
-</body>
-</html>
+  <div class="credentials stack">
+    <div><h1>Sign in</h1><p>Use your SentinelIQ workspace account.</p></div>
+    {% for category,msg in get_flashed_messages(with_categories=true) %}
+      <div role="alert" class="notice {{ category }}">{{ msg }}</div>
+    {% endfor %}
+    <form method="post" class="stack" id="login">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label>Username<input name="username" id="username" autocomplete="username" required value="{{ username or '' }}" placeholder="Enter username"></label>
+      <label>Password<span class="password"><input type="password" name="password" id="password" autocomplete="current-password" required placeholder="Enter password">
+        <button type="button" class="square" id="reveal" aria-label="Show password" aria-pressed="false">{{ icon('eye') }}</button>
+      </span></label>
+      <button class="action" type="submit">{{ icon('log-in') }} Sign in</button>
+    </form>
+    {% if demo_accounts %}<aside><strong>Demo accounts</strong>
+      {% for username,password in demo_accounts.items() %}<p>{{ username }} / <code>{{ password }}</code></p>{% endfor %}
+    </aside>{% endif %}
+  </div>
+</div>
+{% endblock %}

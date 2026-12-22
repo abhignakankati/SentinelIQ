@@ -28,3 +28,25 @@
   <p>{{ caller() }}</p>
 </section>
 {% endmacro %}
+
+{% macro heading(title, subtitle='') %}
+<div class="heading">
+  <div><h1>{{ title }}</h1>{% if subtitle %}<p>{{ subtitle }}</p>{% endif %}</div>
+  {% if caller is defined %}<div class="row">{{ caller() }}</div>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro status_options() %}
+  {% for label in ['New','Investigating','Resolved','False positive'] %}<option>{{ label }}</option>{% endfor %}
+{% endmacro %}
+
+{% macro panel(title, glyph, extra='') %}
+<section class="panel block {{ extra }}">
+  <h2>{{ icon(glyph) }}{{ title }}</h2>
+  {{ caller() }}
+</section>
+{% endmacro %}
+
+{% macro state(text) %}
+<p id="loading" role="status" class="panel empty">{{ text }}</p>
+{% endmacro %}

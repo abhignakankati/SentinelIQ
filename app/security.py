@@ -99,12 +99,10 @@ def init_security(app):
         headers["X-Frame-Options"] = "DENY"
         headers["Referrer-Policy"] = "no-referrer"
         headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-        # Older pages still have inline scripts and styles. Overview uses local assets only.
-        scripts = "'self'" if request.endpoint == "pages.overview" else "'self' 'unsafe-inline'"
         headers["Content-Security-Policy"] = (
             "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
             "object-src 'none'; form-action 'self'; img-src 'self' data:; "
-            f"script-src {scripts}; style-src 'self' 'unsafe-inline'; font-src 'self'"
+            "script-src 'self'; style-src 'self'; font-src 'self'"
         )
         if request.is_secure:
             headers["Strict-Transport-Security"] = "max-age=31536000"

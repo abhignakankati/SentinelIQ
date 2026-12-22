@@ -8,13 +8,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Overview{% endblock %} · SentinelIQ</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/workspace.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/sentineliq.css') }}">
   <script src="{{ url_for('static', filename='js/sentineliq.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/pages.css') }}">
   <script defer src="{{ url_for('static', filename='vendor/lucide.min.js') }}"></script>
   <script defer src="{{ url_for('static', filename='js/workspace.js') }}"></script>
-  {% block scripts %}{% endblock %}
+  {% block scripts %}
+  {% if page_script %}
+  <script defer src="{{ url_for('static', filename='vendor/chart.umd.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/' ~ page_script ~ '.js') }}"></script>
+  {% endif %}
+  {% endblock %}
 </head>
-<body>
+<body class="view-{{ active_page }}">
 <a class="skip" href="#content">Skip to content</a>
 <aside id="rail" aria-label="Workspace">
   <div class="brand-row">{{ brand() }}<button class="square mobile" id="closeNav" aria-label="Close navigation">{{ icon('x') }}</button></div>
@@ -32,25 +38,30 @@
   <div class="profile">
     <span class="avatar">{{ current_user.username[:2]|upper }}</span>
     <div><strong>{{ current_user.username }}</strong><small>{{ current_user.role }}</small></div>
-    <form method="post" action="{{ url_for('auth.logout') }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button class="square" aria-label="Sign out" title="Sign out">{{ icon('log-out') }}</button>
-    </form>
   </div>
 </aside>
 <div id="shade" hidden></div>
 <div id="workspace">
   <header>
-    <button class="square mobile" id="openNav" aria-label="Open navigation" aria-controls="rail" aria-expanded="false">{{ icon('menu') }}</button>
+    <button class="square mobile mobile-menu-btn" id="openNav" aria-label="Open navigation" aria-controls="rail" aria-expanded="false">{{ icon('menu') }}</button>
     <div class="mobile">{{ brand() }}</div>
-    <div class="crumb">{{ icon('panels-top-left') }} Operations {{ icon('chevron-right') }} <strong>Overview</strong></div>
+    <div class="crumb">{{ icon('panels-top-left') }} {{ 'Insights' if active_page in ('analytics','performance','about') else 'Operations' }} {{ icon('chevron-right') }} <strong>{{ self.title() }}</strong></div>
     <div class="tools">
-      <label class="scope"><input type="checkbox" id="includeSimulation" role="switch" autocomplete="off">Include simulation</label>
-      <button id="refresh" class="square" aria-label="Refresh overview" title="Refresh overview">{{ icon('refresh-cw') }}</button>
+      {% if active_page in ('overview','analytics','alerts') and not alert_id %}
+      <label class="scope"><input type="checkbox" id="includeSimulation" role="switch" autocomplete="off" {% if request.args.get('include_simulation') == '1' %}checked{% endif %}>Include simulation</label>
+      {% endif %}
+      {% if active_page == "overview" %}<button id="refresh" class="square" aria-label="Refresh overview" title="Refresh overview">{{ icon('refresh-cw') }}</button>{% endif %}
       <button id="theme" class="square" aria-label="Toggle color theme" title="Toggle color theme">{{ icon('sun') }}{{ icon('moon') }}</button>
+      <form method="post" action="{{ url_for('auth.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="square" aria-label="Sign out" title="Sign out">{{ icon('log-out') }}</button>
+      </form>
     </div>
   </header>
-  <main id="content" tabindex="-1">{% block content %}{% endblock %}</main>
+  <main id="content" tabindex="-1">{% if active_page != 'overview' %}
+    <section id="notice" class="notice error" role="alert" hidden><span></span><button class="link" id="retry" hidden>Retry</button></section>
+    <div role="status" class="toast" id="toast" hidden></div>
+    {% endif %}{% block content %}{% endblock %}</main>
 </div>
 </body>
 </html>

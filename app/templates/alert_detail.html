@@ -1,254 +1,45 @@
-{% extends "base.html" %}
+{% extends "workspace.html" %}
+{% from "components.html" import heading,icon,panel,status_options,state %}
+{% set page_script = 'alert_detail' %}
 {% block title %}Alert #{{ alert_id }}{% endblock %}
-{% block page_title %}Alert Detail #{{ alert_id }}{% endblock %}
-
 {% block content %}
-<div class="space-y">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-    <a href="{{ url_for('pages.alerts') }}" class="btn btn-sm">
-      <i data-lucide="arrow-left"></i><span>Back to Alerts</span>
-    </a>
-    <button type="button" class="btn btn-danger btn-sm" id="deleteBtn" style="display:none;" onclick="deleteAlert()">
-      <i data-lucide="trash-2"></i><span>Delete Alert (Admin)</span>
-    </button>
-  </div>
-
-  <div id="detailError" class="error-banner" style="display:none;"></div>
-  <div id="detailLoading" class="state-box"><span class="spinner"></span>Loading alert details and SHAP explanation...</div>
-
-  <div id="detailContent" class="space-y" style="display:none;">
-    <div class="soc-card">
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:14px;align-items:center;">
-        <div>
-          <div class="kpi-label">Predicted Classification</div>
-          <div style="font-size:26px;font-weight:700;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <span id="dClass">-</span>
-            <span id="dRisk"></span>
-            <span id="dStatus"></span>
-            <span id="dAnomaly" class="badge badge-medium" style="display:none;">Suspicious / unknown</span>
-          </div>
-          <div style="font-size:13px;color:var(--text-muted);margin-top:4px;" id="dDesc"></div>
-        </div>
-
-        <div style="text-align:right;">
-          <div class="kpi-label">Confidence</div>
-          <div class="font-mono" style="font-size:26px;font-weight:700;color:var(--accent);" id="dConfidence">-</div>
-          <div class="font-mono" style="font-size:11.5px;color:var(--text-subtle);">Anomaly score: <span id="dAnomalyScore">-</span></div>
-        </div>
-      </div>
+{% call heading('Alert #' ~ alert_id) %}
+  <a id="backToQueue" class="secondary" href="{{ url_for('pages.alerts') }}">{{ icon('arrow-left') }}Alert queue</a>
+  <button class="secondary danger" id="deleteBtn" hidden>{{ icon('trash-2') }}Delete</button>
+{% endcall %}
+{{ state('Loading record and feature contributions…') }}
+<div id="detailContent" class="stack" data-id="{{ alert_id }}" hidden>
+  <section class="panel block summary">
+    <div><div class="row" id="identity"></div><p id="description"></p><p id="origin"></p></div>
+    <div><small>Confidence</small><strong id="confidence"></strong><p id="score"></p></div>
+  </section>
+  <div class="split">
+    <div class="stack">
+      {% call panel('SHAP feature contributions','chart-bar') %}
+        <p>Positive values increase the predicted class score. Negative values reduce it.</p>
+        <figure class="graph" id="plotShap"><canvas role="img" id="shapChart"></canvas></figure>
+        <ul id="reasons" class="steps"></ul>
+      {% endcall %}
+      {% call panel('Recommended actions','list-checks') %}
+        <ul class="steps" id="actions"></ul><p>Advice only. No action is executed automatically.</p>
+      {% endcall %}
+      <details class="panel block"><summary>Connection features</summary><dl class="fields" id="features"></dl></details>
     </div>
-
-    <div class="grid-asymmetric">
-      <div class="soc-card">
-        <div class="soc-card-header">
-          <h2 class="soc-card-title"><i data-lucide="bar-chart-horizontal"></i> SHAP Top 5 Feature Contributions</h2>
-        </div>
-        <div id="shapEmpty" class="state-box" style="display:none;">SHAP explanation unavailable for this record.</div>
-        <div class="chart-box" id="shapChartWrap"><canvas id="shapChart"></canvas></div>
-        <ul id="shapTextList" style="margin:14px 0 0;padding-left:18px;font-size:13px;color:var(--text-muted);" class="space-y"></ul>
-      </div>
-
-      <div class="space-y">
-        <div class="soc-card">
-          <h2 class="soc-card-title" style="margin-bottom:10px;"><i data-lucide="clipboard-check"></i> Recommended Actions (Advice Only)</h2>
-          <p style="font-size:12px;color:var(--text-subtle);margin:0 0 8px;">SentinelIQ does not automatically block traffic. Follow your organization's incident response policy.</p>
-          <ul id="dActions" style="margin:0;padding-left:18px;font-size:13px;" class="space-y"></ul>
-        </div>
-
-        <div class="soc-card">
-          <h2 class="soc-card-title" style="margin-bottom:10px;"><i data-lucide="edit-3"></i> Triage Status &amp; Analyst Notes</h2>
-          <div id="saveMsg" class="info-banner" style="display:none;margin-bottom:10px;"></div>
-          <div class="space-y">
-            <div>
-              <label class="label" for="statusSelect">Status</label>
-              <select id="statusSelect" class="select">
-                <option value="New">New</option>
-                <option value="Investigating">Investigating</option>
-                <option value="Resolved">Resolved</option>
-                <option value="False positive">False positive</option>
-              </select>
-            </div>
-            <div>
-              <label class="label" for="notesInput">Analyst notes</label>
-              <textarea id="notesInput" class="textarea" rows="3" placeholder="Record investigation findings or triage reasoning..."></textarea>
-            </div>
-            <button type="button" class="btn btn-accent" onclick="saveTriage()">
-              <i data-lucide="save"></i><span>Save Update</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="grid-2">
-      <div class="soc-card">
-        <h2 class="soc-card-title" style="margin-bottom:10px;"><i data-lucide="percent"></i> Class Probabilities</h2>
-        <div id="probBars" class="space-y"></div>
-      </div>
-
-      <div class="soc-card">
-        <h2 class="soc-card-title" style="margin-bottom:10px;"><i data-lucide="history"></i> Status History</h2>
-        <div id="historyList" class="space-y" style="font-size:13px;"></div>
-      </div>
-    </div>
-
-    <div class="soc-card">
-      <h2 class="soc-card-title" style="margin-bottom:10px;"><i data-lucide="table"></i> Connection Record Features (41 NSL-KDD Fields)</h2>
-      <div id="featuresGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;font-size:12px;"></div>
+    <div class="stack">
+      {% call panel('Analyst triage','clipboard-pen-line') %}
+        <form class="stack" id="triage">
+          <label>Status<select id="statusSelect">{{ status_options() }}</select></label>
+          <label>Analyst notes<textarea rows="3" placeholder="What did you find?" id="notesInput"></textarea></label>
+          <button class="action">{{ icon('check') }} Save changes</button>
+        </form>
+      {% endcall %}
+      {% call panel('Class probabilities','chart-no-axes-column') %}<ul class="bars" id="probabilities"></ul>{% endcall %}
+      {% call panel('Status history','history') %}<ol id="timelineList" class="history"></ol>{% endcall %}
     </div>
   </div>
 </div>
-{% endblock %}
-
-{% block scripts %}
-<script>
-const ALERT_ID = {{ alert_id }};
-let shapChart = null;
-let lastDetail = null;
-
-function renderShapChart(items) {
-  const empty = document.getElementById("shapEmpty");
-  const wrap = document.getElementById("shapChartWrap");
-  if (!items || !items.length) {
-    empty.style.display = "block";
-    wrap.style.display = "none";
-    return;
-  }
-  empty.style.display = "none";
-  wrap.style.display = "block";
-
-  const colors = SentinelIQ.chartColors();
-  if (shapChart) shapChart.destroy();
-  shapChart = new Chart(document.getElementById("shapChart"), {
-    type: "bar",
-    data: {
-      labels: items.map(x => x.feature),
-      datasets: [{
-        label: "SHAP contribution",
-        data: items.map(x => x.shap_value),
-        backgroundColor: items.map(x => x.shap_value >= 0 ? colors.critical : colors.accent)
-      }]
-    },
-    options: {
-      indexAxis: "y",
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { ticks: { color: colors.text }, grid: { color: colors.grid } },
-        y: { ticks: { color: colors.text }, grid: { display: false } }
-      }
-    }
-  });
-}
-
-async function loadDetail() {
-  const errBox = document.getElementById("detailError");
-  errBox.style.display = "none";
-  try {
-    const data = await SentinelIQ.apiFetch(`/api/alerts/${ALERT_ID}`);
-    lastDetail = data;
-    document.getElementById("detailLoading").style.display = "none";
-    document.getElementById("detailContent").style.display = "block";
-
-    const a = data.alert;
-    document.getElementById("dClass").textContent = a.predicted_class;
-    document.getElementById("dRisk").innerHTML = SentinelIQ.riskBadge(a.risk_level);
-    document.getElementById("dStatus").innerHTML = SentinelIQ.statusBadge(a.status);
-    document.getElementById("dAnomaly").style.display = a.is_anomaly ? "inline-flex" : "none";
-    document.getElementById("dDesc").textContent = data.description;
-    document.getElementById("dConfidence").textContent = SentinelIQ.formatPct(a.confidence);
-    document.getElementById("dAnomalyScore").textContent = data.anomaly_score !== null ? Number(data.anomaly_score).toFixed(4) : "-";
-    document.getElementById("statusSelect").value = a.status;
-    document.getElementById("notesInput").value = a.notes || "";
-    document.getElementById("deleteBtn").style.display = data.can_delete ? "inline-flex" : "none";
-
-    renderShapChart(data.shap_explanation);
-    document.getElementById("shapTextList").innerHTML = (data.shap_explanation || [])
-      .map(s => `<li>${SentinelIQ.escapeHtml(s.plain_english)}</li>`).join("");
-
-    document.getElementById("dActions").innerHTML = (data.recommended_actions || [])
-      .map(x => `<li>${SentinelIQ.escapeHtml(x)}</li>`).join("");
-
-    const probs = Object.entries(data.probabilities || {}).sort((x, y) => y[1] - x[1]);
-    document.getElementById("probBars").innerHTML = probs.map(([cls, p]) => `
-      <div>
-        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;">
-          <span>${SentinelIQ.escapeHtml(cls)}</span>
-          <span class="font-mono">${SentinelIQ.formatPct(p, 2)}</span>
-        </div>
-        <div style="height:8px;border-radius:999px;background:var(--border);overflow:hidden;">
-          <div style="height:100%;width:${Math.max(1, p * 100).toFixed(1)}%;background:var(--accent);"></div>
-        </div>
-      </div>
-    `).join("");
-
-    document.getElementById("historyList").innerHTML = (data.history || []).map(h => `
-      <div style="padding:10px;border:1px solid var(--border);border-radius:8px;">
-        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text-subtle);">
-          <span><strong style="color:var(--text);">${SentinelIQ.escapeHtml(h.changed_by)}</strong></span>
-          <span class="font-mono">${SentinelIQ.escapeHtml(SentinelIQ.formatTime(h.created_at))}</span>
-        </div>
-        <div style="margin-top:4px;">
-          ${h.old_status ? `<span class="badge badge-neutral">${SentinelIQ.escapeHtml(h.old_status)}</span> &rarr; ` : ''}
-          ${SentinelIQ.statusBadge(h.new_status)}
-        </div>
-        <div style="margin-top:4px;color:var(--text-muted);">${SentinelIQ.escapeHtml(h.note)}</div>
-      </div>
-    `).join("");
-
-    document.getElementById("featuresGrid").innerHTML = Object.entries(data.features || {}).map(([k, v]) => `
-      <div style="padding:7px 9px;border:1px solid var(--border);border-radius:6px;background:var(--bg-elevated);">
-        <div style="color:var(--text-subtle);font-size:11px;">${SentinelIQ.escapeHtml(k)}</div>
-        <div class="font-mono" style="font-weight:600;">${SentinelIQ.escapeHtml(v)}</div>
-      </div>
-    `).join("");
-  } catch (err) {
-    document.getElementById("detailLoading").style.display = "none";
-    errBox.textContent = err.message;
-    errBox.style.display = "block";
-  }
-}
-
-async function saveTriage() {
-  const errBox = document.getElementById("detailError");
-  const msgBox = document.getElementById("saveMsg");
-  errBox.style.display = "none";
-  msgBox.style.display = "none";
-
-  try {
-    await SentinelIQ.apiFetch(`/api/alerts/${ALERT_ID}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        status: document.getElementById("statusSelect").value,
-        notes: document.getElementById("notesInput").value
-      })
-    });
-    msgBox.textContent = "Triage update saved to alert history.";
-    msgBox.style.display = "block";
-    await loadDetail();
-  } catch (err) {
-    errBox.textContent = err.message;
-    errBox.style.display = "block";
-  }
-}
-
-async function deleteAlert() {
-  if (!confirm(`Delete Alert #${ALERT_ID}? This cannot be undone.`)) return;
-  try {
-    await SentinelIQ.apiFetch(`/api/alerts/${ALERT_ID}`, { method: "DELETE" });
-    window.location.href = "/alerts";
-  } catch (err) {
-    const errBox = document.getElementById("detailError");
-    errBox.textContent = err.message;
-    errBox.style.display = "block";
-  }
-}
-
-window.addEventListener("sentineliq:theme-change", () => {
-  if (lastDetail) renderShapChart(lastDetail.shap_explanation);
-});
-document.addEventListener("DOMContentLoaded", loadDetail);
-</script>
+<dialog id="confirm" aria-labelledby="deleteTitle"><form method="dialog" class="block stack">
+  <h2 id="deleteTitle">Delete alert #{{ alert_id }}?</h2><p>This removes the alert and its triage history.</p>
+  <div class="row"><button class="secondary" autofocus>Cancel</button><button class="secondary danger" value="delete">Delete alert</button></div>
+</form></dialog>
 {% endblock %}

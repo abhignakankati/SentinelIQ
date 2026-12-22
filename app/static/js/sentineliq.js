@@ -38,20 +38,13 @@ window.SentinelIQ = (function () {
 
   function riskBadge(level) {
     const safe = String(level || "Medium");
-    const cls =
-      safe === "Critical" ? "badge-critical" :
-      safe === "High" ? "badge-high" :
-      safe === "Low" ? "badge-low" : "badge-medium";
-    return `<span class="badge ${cls}">${escapeHtml(safe)}</span>`;
+    return '<span class="badge ' + escapeHtml(safe.toLowerCase()) + '">' + escapeHtml(safe) + '</span>';
   }
 
   function statusBadge(status) {
-    const safe = String(status || "New");
-    const cls =
-      safe === "New" ? "badge-accent" :
-      safe === "Investigating" ? "badge-medium" :
-      safe === "Resolved" ? "badge-low" : "badge-neutral";
-    return `<span class="badge ${cls}">${escapeHtml(safe)}</span>`;
+    const name = escapeHtml(status);
+    return '<span class="status ' + name.toLowerCase().replaceAll(" ", "-") +
+      '"><span class="dot"></span>' + name + '</span>';
   }
 
   function escapeHtml(str) {
@@ -65,7 +58,7 @@ window.SentinelIQ = (function () {
 
   function formatTime(isoStr) {
     if (!isoStr) return "-";
-    const d = new Date(isoStr);
+    const d = new Date(/(Z|[+-]\d\d:\d\d)$/.test(isoStr) ? isoStr : isoStr + "Z");
     if (Number.isNaN(d.getTime())) return isoStr;
     return d.toLocaleString();
   }
@@ -83,6 +76,10 @@ window.SentinelIQ = (function () {
       options = { ...options, headers, mode: "same-origin" };
     }
     const resp = await fetch(url, options);
+    if (resp.status === 401) {
+      location.assign("/login?next=" + encodeURIComponent(location.pathname + location.search));
+      throw new Error("Sign in again to continue.");
+    }
     const isJson = (resp.headers.get("content-type") || "").includes("application/json");
     const body = isJson ? await resp.json() : await resp.text();
     if (!resp.ok) {

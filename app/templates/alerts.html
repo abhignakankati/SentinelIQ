@@ -1,237 +1,47 @@
-{% extends "base.html" %}
+{% extends "workspace.html" %}
+{% from "components.html" import heading,status_options,icon,state %}
+{% set page_script = 'alerts' %}
 {% block title %}Alerts{% endblock %}
-{% block page_title %}Alert Triage Queue{% endblock %}
-
 {% block content %}
-<div class="space-y">
-  <div id="alertsError" class="error-banner" style="display:none;"></div>
-
-  <div class="soc-card">
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;align-items:end;">
-      <div>
-        <label class="label" for="fSearch">Search</label>
-        <input id="fSearch" class="input" type="text" placeholder="ID, service, protocol, note" />
-      </div>
-      <div>
-        <label class="label" for="fRisk">Risk Level</label>
-        <select id="fRisk" class="select">
-          <option value="">All risks</option>
-          <option value="Critical">Critical</option>
-          <option value="High">High</option>
-          <option value="Medium">Medium</option>
-          <option value="Low">Low</option>
-        </select>
-      </div>
-      <div>
-        <label class="label" for="fStatus">Status</label>
-        <select id="fStatus" class="select">
-          <option value="">All statuses</option>
-          <option value="New">New</option>
-          <option value="Investigating">Investigating</option>
-          <option value="Resolved">Resolved</option>
-          <option value="False positive">False positive</option>
-        </select>
-      </div>
-      <div>
-        <label class="label" for="fClass">Attack Class</label>
-        <select id="fClass" class="select">
-          <option value="">All classes</option>
-          <option value="DoS">DoS</option>
-          <option value="Probe">Probe</option>
-          <option value="R2L">R2L</option>
-          <option value="U2R">U2R</option>
-          <option value="Normal">Normal (Anomalous)</option>
-        </select>
-      </div>
-      <div>
-        <label class="label" for="fSort">Sort by</label>
-        <select id="fSort" class="select">
-          <option value="newest">Newest first</option>
-          <option value="oldest">Oldest first</option>
-          <option value="risk">Highest risk</option>
-          <option value="confidence">Highest confidence</option>
-        </select>
-      </div>
-      <div style="display:flex;gap:8px;">
-        <button type="button" class="btn btn-accent" style="flex:1;" onclick="loadAlerts(1)">
-          <i data-lucide="filter"></i><span>Apply</span>
-        </button>
-      </div>
+{% call heading('Alert queue','Review detections and update triage status.') %}
+  <a class="secondary" id="exportCsvLink">{{ icon('download') }}Export CSV</a>
+  <a class="secondary" id="exportPdfLink">{{ icon('file-text') }}PDF report</a>
+{% endcall %}
+<div class="stack">
+  <section class="panel block">
+    <form id="filters" class="filters">
+      <label>Search<input id="fSearch" type="search" name="search" placeholder="ID, service, protocol or note"></label>
+      <label>Risk<select name="risk" id="fRisk"><option value="">All risks</option>{% for level in ['Critical','High','Medium','Low'] %}<option>{{ level }}</option>{% endfor %}</select></label>
+      <label>Status<select name="status" id="fStatus"><option value="">All statuses</option>{{ status_options() }}</select></label>
+      <label>Class<select name="class" id="fClass"><option value="">All classes</option>{% for name in ['DoS','Probe','R2L','U2R','Normal'] %}<option>{{ name }}</option>{% endfor %}</select></label>
+      <label>Sort by<select name="sort" id="fSort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="risk">Highest risk</option><option value="confidence">Confidence</option></select></label>
+      <button class="action">{{ icon('search') }} Apply</button>
+    </form>
+    <div id="chips" class="row"></div>
+  </section>
+  <section id="bulk" class="panel block row" hidden>
+    <strong id="selectedCount"></strong>
+    <select aria-label="Bulk status" id="bulkStatus">{{ status_options() }}</select>
+    <button id="applyBulk" class="action">Update selected</button>
+    <button id="clear" class="link">Clear selection</button>
+  </section>
+  {{ state('Loading alerts…') }}
+  <section class="panel queue" id="queuePanel" hidden>
+    <div class="panel-head"><h2>Alerts <span id="total" class="count"></span></h2>
+      <label class="mobile row"><input type="checkbox" id="allMobile">Select page</label>
     </div>
-
-    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
-      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-        <span style="font-size:12.5px;color:var(--text-muted);">Bulk action on selected (<span id="selectedCount" class="font-mono">0</span>):</span>
-        <select id="bulkStatus" class="select" style="width:155px;padding:6px 8px;">
-          <option value="Investigating">Investigating</option>
-          <option value="Resolved">Resolved</option>
-          <option value="False positive">False positive</option>
-          <option value="New">New</option>
-        </select>
-        <button type="button" class="btn btn-sm" onclick="applyBulkStatus()">
-          <i data-lucide="check-square"></i><span>Update Selected</span>
-        </button>
-      </div>
-
-      <div style="display:flex;gap:8px;">
-        <a id="exportCsvLink" href="/api/alerts/export/csv" class="btn btn-sm">
-          <i data-lucide="download"></i><span>Export CSV</span>
-        </a>
-        <a id="exportPdfLink" href="/api/alerts/export/pdf" class="btn btn-sm">
-          <i data-lucide="file-text"></i><span>Export PDF</span>
-        </a>
-      </div>
+    <p class="empty" id="empty" hidden>No alerts match this view. Try a different filter or analyze new records.</p>
+    <table class="responsive" id="queueTable">
+      <thead><tr><th><input type="checkbox" id="selectAllBox" aria-label="Select page"></th>
+        <th>Alert ID</th><th>Created</th><th>Class</th><th>Confidence</th><th>Risk</th>
+        <th>Connection</th><th>Status</th><th>Notes</th></tr></thead>
+      <tbody id="alertsBody"></tbody>
+    </table>
+    <div class="pagination row">
+      <span id="pageInfo" aria-live="polite"></span>
+      <button class="secondary" id="prevPageBtn">{{ icon('chevron-left') }}Previous</button>
+      <button class="secondary" id="nextPageBtn">Next{{ icon('chevron-right') }}</button>
     </div>
-  </div>
-
-  <div class="soc-card">
-    <div id="alertsLoading" class="state-box"><span class="spinner"></span>Loading alerts...</div>
-    <div id="alertsEmpty" class="state-box" style="display:none;">No alerts match your current filters.</div>
-    <div class="table-wrap" id="alertsTableWrap" style="display:none;">
-      <table class="soc-table">
-        <thead>
-          <tr>
-            <th style="width:36px;"><input type="checkbox" id="selectAllBox" onchange="toggleAll(this.checked)" aria-label="Select all visible alerts" /></th>
-            <th>ID</th>
-            <th>Created</th>
-            <th>Class</th>
-            <th>Confidence</th>
-            <th>Risk</th>
-            <th>Proto / Service / Flag</th>
-            <th>Status</th>
-            <th>Notes</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody id="alertsBody"></tbody>
-      </table>
-    </div>
-
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:12.5px;color:var(--text-muted);">
-      <span id="pageInfo">Page 1</span>
-      <div style="display:flex;gap:8px;">
-        <button type="button" class="btn btn-sm" id="prevPageBtn" onclick="changePage(-1)">Previous</button>
-        <button type="button" class="btn btn-sm" id="nextPageBtn" onclick="changePage(1)">Next</button>
-      </div>
-    </div>
-  </div>
+  </section>
 </div>
-{% endblock %}
-
-{% block scripts %}
-<script>
-let currentPage = 1;
-let totalPages = 1;
-
-function currentQueryParams() {
-  const p = new URLSearchParams();
-  if (document.getElementById("includeSimulation").checked) p.set("include_simulation", "1");
-  const s = document.getElementById("fSearch").value.trim();
-  const r = document.getElementById("fRisk").value;
-  const st = document.getElementById("fStatus").value;
-  const cl = document.getElementById("fClass").value;
-  const so = document.getElementById("fSort").value;
-  if (s) p.set("search", s);
-  if (r) p.set("risk", r);
-  if (st) p.set("status", st);
-  if (cl) p.set("class", cl);
-  if (so) p.set("sort", so);
-  return p;
-}
-
-function updateSelectedCount() {
-  const checked = document.querySelectorAll(".alert-check:checked").length;
-  document.getElementById("selectedCount").textContent = checked;
-}
-
-function toggleAll(checked) {
-  document.querySelectorAll(".alert-check").forEach(cb => cb.checked = checked);
-  updateSelectedCount();
-}
-
-async function loadAlerts(page = 1) {
-  currentPage = page;
-  const errBox = document.getElementById("alertsError");
-  errBox.style.display = "none";
-
-  const params = currentQueryParams();
-  document.getElementById("exportCsvLink").href = "/api/alerts/export/csv?" + params.toString();
-  document.getElementById("exportPdfLink").href = "/api/alerts/export/pdf?" + params.toString();
-
-  params.set("page", page);
-  params.set("per_page", 15);
-
-  document.getElementById("alertsLoading").style.display = "block";
-  document.getElementById("alertsEmpty").style.display = "none";
-  document.getElementById("alertsTableWrap").style.display = "none";
-  document.getElementById("selectAllBox").checked = false;
-  document.getElementById("alertsBody").replaceChildren();
-  updateSelectedCount();
-
-  try {
-    const data = await SentinelIQ.apiFetch("/api/alerts?" + params.toString());
-    document.getElementById("alertsLoading").style.display = "none";
-    totalPages = Math.max(1, data.pages || 1);
-
-    if (!data.items || data.items.length === 0) {
-      document.getElementById("alertsEmpty").style.display = "block";
-    } else {
-      document.getElementById("alertsTableWrap").style.display = "block";
-      document.getElementById("alertsBody").innerHTML = data.items.map(a => `
-        <tr>
-          <td><input type="checkbox" class="alert-check" value="${a.id}" onchange="updateSelectedCount()" aria-label="Select alert ${a.id}" /></td>
-          <td class="font-mono">#${a.id}${a.source_type === "simulation" ? ' <span class="badge badge-accent">Simulation</span>' : ''}</td>
-          <td class="font-mono" style="font-size:12px;">${SentinelIQ.escapeHtml(SentinelIQ.formatTime(a.created_at))}</td>
-          <td><strong>${SentinelIQ.escapeHtml(a.predicted_class)}</strong>${a.is_anomaly ? ' <span class="badge badge-medium">Suspicious</span>' : ''}</td>
-          <td class="font-mono">${SentinelIQ.formatPct(a.confidence)}</td>
-          <td>${SentinelIQ.riskBadge(a.risk_level)}</td>
-          <td class="font-mono" style="font-size:12px;">${SentinelIQ.escapeHtml(a.protocol_type)} / ${SentinelIQ.escapeHtml(a.service)} / ${SentinelIQ.escapeHtml(a.flag)}</td>
-          <td>${SentinelIQ.statusBadge(a.status)}</td>
-          <td style="max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-muted);">${SentinelIQ.escapeHtml(a.notes || "—")}</td>
-          <td><a href="/alerts/${a.id}" class="btn btn-sm">Open</a></td>
-        </tr>
-      `).join("");
-    }
-    updateSelectedCount();
-    document.getElementById("pageInfo").textContent = `Page ${data.page} of ${totalPages} (${data.total} total)`;
-    document.getElementById("prevPageBtn").disabled = data.page <= 1;
-    document.getElementById("nextPageBtn").disabled = data.page >= totalPages;
-  } catch (err) {
-    document.getElementById("alertsLoading").style.display = "none";
-    errBox.textContent = err.message;
-    errBox.style.display = "block";
-  }
-}
-
-function changePage(delta) {
-  const next = currentPage + delta;
-  if (next >= 1 && next <= totalPages) loadAlerts(next);
-}
-
-async function applyBulkStatus() {
-  const errBox = document.getElementById("alertsError");
-  errBox.style.display = "none";
-  const ids = Array.from(document.querySelectorAll(".alert-check:checked")).map(cb => Number(cb.value));
-  const status = document.getElementById("bulkStatus").value;
-  if (!ids.length) {
-    errBox.textContent = "Select at least one alert checkbox before running a bulk update.";
-    errBox.style.display = "block";
-    return;
-  }
-  try {
-    await SentinelIQ.apiFetch("/api/alerts/bulk", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ alert_ids: ids, status })
-    });
-    loadAlerts(currentPage);
-  } catch (err) {
-    errBox.textContent = err.message;
-    errBox.style.display = "block";
-  }
-}
-
-document.getElementById("includeSimulation").addEventListener("change", () => loadAlerts(1));
-document.addEventListener("DOMContentLoaded", () => loadAlerts(1));
-</script>
 {% endblock %}

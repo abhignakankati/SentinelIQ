@@ -1,119 +1,34 @@
-{% extends "base.html" %}
+{% extends "workspace.html" %}
+{% from "components.html" import heading,icon,panel %}
 {% block title %}About{% endblock %}
-{% block page_title %}About SentinelIQ{% endblock %}
-
 {% block content %}
-<div class="space-y">
-  <div class="soc-card">
-    <h2 class="soc-card-title" style="margin-bottom:8px;"><i data-lucide="shield"></i> Problem Statement</h2>
-    <p style="font-size:13.5px;color:var(--text-muted);margin:0;">
-      Security analysts receive more network connection events than they can manually inspect. SentinelIQ classifies uploaded or simulated connection records in NSL-KDD format into five categories (<strong>Normal, DoS, Probe, R2L, U2R</strong>), flags unusual normal-looking records using an Isolation Forest, ranks events by risk, provides plain-English SHAP explanations, and tracks analyst triage decisions in SQLite.
-    </p>
+{% call heading('About SentinelIQ','Network intrusion detection and analyst triage') %}
+  <a class="secondary" href="/performance">{{ icon('cpu') }}Model performance</a>
+{% endcall %}
+<div class="stack">
+  {% call panel('How analysis works','workflow') %}
+  <p>Analysts need to decide which connections deserve investigation first. SentinelIQ scores saved NSL-KDD records and explains why the model flagged each one.</p>
+  <ol class="flow">
+    {% for glyph,title,desc in [('file-input','Input','CSV, manual record or simulation'),('binary','Preprocessing','Validate and encode features'),('cpu','Prediction','Classifier and Isolation Forest'),('scan-search','Explanation','Risk ranking and SHAP'),('clipboard-check','Triage','Analyst decisions in SQLite')] %}
+      <li>{{ icon(glyph) }}<strong>{{ title }}</strong><p>{{ desc }}</p></li>
+    {% endfor %}
+  </ol>
+  {% endcall %}
+  <div class="duo">
+    {% call panel('NSL-KDD dataset','database') %}
+    {% if metrics %}
+      <table class="compact"><thead><tr><th>Class</th><th>KDDTrain+</th><th>KDDTest+</th></tr></thead><tbody>
+        {% for cls in metrics.classes %}<tr><td>{{ cls }}</td><td>{{ '{:,}'.format(metrics.train_counts[cls]) }}</td><td>{{ '{:,}'.format(metrics.test_counts[cls]) }}</td></tr>{% endfor %}
+      </tbody></table>
+    {% else %}<p>Run <code>python train_model.py</code> to generate the dataset counts.</p>{% endif %}
+    {% endcall %}
+    {% call panel('Scope and limitations','circle-alert') %}
+      <ul class="steps">{% for item in metrics.get('known_limitations',[]) %}<li>{{ item }}</li>{% else %}<li>Analysis uses saved connection records. No live capture or automatic blocking.</li>{% endfor %}</ul>
+    {% endcall %}
   </div>
-
-  <div class="soc-card">
-    <h2 class="soc-card-title" style="margin-bottom:12px;"><i data-lucide="workflow"></i> System Architecture</h2>
-    <div style="overflow-x:auto;">
-      <svg viewBox="0 0 920 155" width="100%" style="max-width:920px;display:block;margin:0 auto;" role="img" aria-label="SentinelIQ architecture diagram">
-        <defs>
-          <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
-            <path d="M0,0 L0,6 L9,3 z" fill="#22D3EE"></path>
-          </marker>
-        </defs>
-        <g font-family="Inter, sans-serif" font-size="12" fill="#E2E8F0" text-anchor="middle">
-          <rect x="10" y="30" width="150" height="86" rx="10" fill="#0F172A" stroke="#22D3EE" stroke-width="1.5"/>
-          <text x="85" y="60" font-weight="700" fill="#22D3EE">1. Input Layer</text>
-          <text x="85" y="80" font-size="11" fill="#94A3B8">CSV Upload / Manual Form</text>
-          <text x="85" y="96" font-size="11" fill="#94A3B8">KDDTest+ Simulation</text>
-
-          <line x1="160" y1="73" x2="195" y2="73" stroke="#22D3EE" stroke-width="1.5" marker-end="url(#arrow)"/>
-
-          <rect x="198" y="30" width="160" height="86" rx="10" fill="#0F172A" stroke="#334155" stroke-width="1.5"/>
-          <text x="278" y="60" font-weight="700">2. Validation &amp; Prep</text>
-          <text x="278" y="80" font-size="11" fill="#94A3B8">41-feature schema check</text>
-          <text x="278" y="96" font-size="11" fill="#94A3B8">ColumnTransformer + OHE</text>
-
-          <line x1="358" y1="73" x2="393" y2="73" stroke="#22D3EE" stroke-width="1.5" marker-end="url(#arrow)"/>
-
-          <rect x="396" y="30" width="165" height="86" rx="10" fill="#0F172A" stroke="#334155" stroke-width="1.5"/>
-          <text x="478" y="60" font-weight="700">3. ML &amp; Anomaly</text>
-          <text x="478" y="80" font-size="11" fill="#94A3B8">Classifier Pipeline</text>
-          <text x="478" y="96" font-size="11" fill="#94A3B8">Isolation Forest + Risk</text>
-
-          <line x1="561" y1="73" x2="596" y2="73" stroke="#22D3EE" stroke-width="1.5" marker-end="url(#arrow)"/>
-
-          <rect x="599" y="30" width="145" height="86" rx="10" fill="#0F172A" stroke="#334155" stroke-width="1.5"/>
-          <text x="671" y="60" font-weight="700">4. Explainability</text>
-          <text x="671" y="80" font-size="11" fill="#94A3B8">Top-5 SHAP Values</text>
-          <text x="671" y="96" font-size="11" fill="#94A3B8">Plain-English Reason</text>
-
-          <line x1="744" y1="73" x2="779" y2="73" stroke="#22D3EE" stroke-width="1.5" marker-end="url(#arrow)"/>
-
-          <rect x="782" y="30" width="128" height="86" rx="10" fill="#0F172A" stroke="#22D3EE" stroke-width="1.5"/>
-          <text x="846" y="60" font-weight="700" fill="#22D3EE">5. Triage DB</text>
-          <text x="846" y="80" font-size="11" fill="#94A3B8">SQLite + Audit Log</text>
-          <text x="846" y="96" font-size="11" fill="#94A3B8">CSV / PDF Export</text>
-        </g>
-      </svg>
-    </div>
-  </div>
-
-  <div class="grid-2">
-    <div class="soc-card">
-      <h2 class="soc-card-title" style="margin-bottom:10px;"><i data-lucide="database"></i> Dataset Summary (NSL-KDD)</h2>
-      {% if metrics and metrics.train_counts %}
-      <div class="table-wrap">
-        <table class="soc-table">
-          <thead>
-            <tr>
-              <th>Class</th>
-              <th>KDDTrain+</th>
-              <th>KDDTest+</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for cls in metrics.classes %}
-            <tr>
-              <td><strong>{{ cls }}</strong></td>
-              <td class="font-mono">{{ metrics.train_counts[cls] }}</td>
-              <td class="font-mono">{{ metrics.test_counts[cls] }}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% else %}
-      <p style="font-size:13px;color:var(--text-muted);">Dataset counts will appear after training generates <code>models/metrics.json</code>.</p>
-      {% endif %}
-    </div>
-
-    <div class="soc-card">
-      <h2 class="soc-card-title" style="margin-bottom:10px;"><i data-lucide="alert-circle"></i> Scope &amp; Limitations</h2>
-      <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--text-muted);" class="space-y">
-        <li>Does <strong>not</strong> perform live packet capture / sniffing.</li>
-        <li>Does <strong>not</strong> perform automatic firewall blocking; recommended actions are advice only.</li>
-        {% if metrics and metrics.known_limitations %}
-          {% for item in metrics.known_limitations %}
-            <li>{{ item }}</li>
-          {% endfor %}
-        {% endif %}
-      </ul>
-    </div>
-  </div>
-
-  <div class="soc-card">
-    <h2 class="soc-card-title" style="margin-bottom:10px;"><i data-lucide="book-open"></i> Attack Categories &amp; Risk Rule</h2>
-    <div class="table-wrap" style="margin-bottom:12px;">
-      <table class="soc-table">
-        <thead><tr><th>Class</th><th>Description</th></tr></thead>
-        <tbody>
-          {% for cls, desc in class_descriptions.items() %}
-          <tr><td><strong>{{ cls }}</strong></td><td style="color:var(--text-muted);">{{ desc }}</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    <div class="info-banner"><strong>Risk ranking rule:</strong> {{ risk_rule }}</div>
-  </div>
+  {% call panel('Classification guide','book-open') %}
+    <dl class="guide">{% for name,desc in class_descriptions.items() %}<div><dt>{{ name }}</dt><dd>{{ desc }}</dd></div>{% endfor %}</dl>
+    <h2>Risk scoring</h2><p>{{ risk_rule }}</p>
+  {% endcall %}
 </div>
 {% endblock %}
