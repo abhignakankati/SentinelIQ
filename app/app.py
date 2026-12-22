@@ -5,7 +5,7 @@ import secrets
 import sys
 from pathlib import Path
 
-from flask import Flask, jsonify, redirect, request, url_for
+from flask import Flask, jsonify, redirect, render_template, request, url_for
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
@@ -16,6 +16,7 @@ from app.blueprints.auth import auth_bp
 from app.blueprints.pages import pages_bp
 from app.extensions import db, login_manager
 from app.models import User
+from app.services.ml_service import ModelNotTrained
 
 
 def seed_default_users() -> None:
@@ -71,6 +72,25 @@ def create_app(test_config: dict | None = None) -> Flask:
         if request.path.startswith("/api/"):
             return jsonify({"error": "Authentication required."}), 401
         return redirect(url_for("auth.login", next=request.path))
+
+    messages = {
+        403: ("Access denied", "Your account does not have permission for this action."),
+        404: ("Page not found", "Check the address or return to the dashboard."),
+        413: ("Upload too large", "Choose a CSV file of 5 MB or less and try again."),
+        500: ("Something went wrong", "We could not complete your request. Please try again."),
+        503: ("Model not trained", "Run python train_model.py in the project folder before analyzing records."),
+    }
+
+    def error_response(error):
+        code = 503 if isinstance(error, ModelNotTrained) else error.code
+        title, message = messages[code]
+        if request.path.startswith("/api/"):
+            return jsonify(error=f"{title}. {message}"), code
+        return render_template("error.html", code=code, title=title, message=message), code
+
+    for code in (403, 404, 413, 500):
+        flask_app.register_error_handler(code, error_response)
+    flask_app.register_error_handler(ModelNotTrained, error_response)
 
     flask_app.register_blueprint(auth_bp)
     flask_app.register_blueprint(pages_bp)

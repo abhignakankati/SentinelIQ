@@ -15,6 +15,10 @@ from ml.preprocess import TEST_PATH, load_raw_dataset, split_features_and_target
 from ml.train import SENTINELIQ_BUNDLE_PATH, SENTINELIQ_METRICS_PATH, apply_class_multipliers
 
 
+class ModelNotTrained(FileNotFoundError):
+    """The local training bundle has not been generated yet."""
+
+
 class MLService:
     """Thread-safe wrapper around the trained SentinelIQ bundle."""
 
@@ -36,7 +40,7 @@ class MLService:
             if self._bundle is not None:
                 return
             if not self.bundle_path.exists():
-                raise FileNotFoundError(
+                raise ModelNotTrained(
                     f"Trained model bundle not found at {self.bundle_path}. Run `python train_model.py` first."
                 )
             self._bundle = joblib.load(self.bundle_path)
@@ -60,13 +64,15 @@ class MLService:
 
     def get_simulation_dataset(self):
         """Lazily load raw KDDTest+ strictly for the labeled Simulation replay mode."""
+        # Load before acquiring the replay lock. Model loading uses the same lock.
+        self._ensure_loaded()
         if self._sim_X is None:
             with self._lock:
                 if self._sim_X is None:
                     df = load_raw_dataset(TEST_PATH)
                     X, y = split_features_and_target(df)
-                    self._sim_X = X[self.feature_columns].reset_index(drop=True)
                     self._sim_y = y.reset_index(drop=True)
+                    self._sim_X = X[self.feature_columns].reset_index(drop=True)
         return self._sim_X, self._sim_y
 
     def predict_dataframe(self, df: pd.DataFrame) -> List[dict]:

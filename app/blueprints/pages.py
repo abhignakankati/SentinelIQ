@@ -3,6 +3,7 @@
 from flask import Blueprint, abort, render_template
 from flask_login import login_required
 
+from app.extensions import db
 from app.models import Alert
 from app.services.ml_service import ml_service
 from ml.domain import CLASS_DESCRIPTIONS, FEATURE_DESCRIPTIONS, PRESET_EXAMPLES, RECOMMENDED_ACTIONS, RISK_RULE_TEXT
@@ -58,7 +59,7 @@ def alerts():
 @pages_bp.route("/alerts/<int:alert_id>")
 @login_required
 def alert_detail(alert_id: int):
-    alert = Alert.query.get(alert_id)
+    alert = db.session.get(Alert, alert_id)
     if alert is None:
         abort(404)
     return render_template(

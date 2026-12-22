@@ -89,6 +89,12 @@
       </header>
 
       <main class="content">
+        {% if active_page in ('overview', 'analytics', 'alerts') %}
+        <label class="simulation-filter">
+          <input type="checkbox" id="includeSimulation" name="include_simulation" autocomplete="off">
+          Include simulation
+        </label>
+        {% endif %}
         {% block content %}{% endblock %}
       </main>
     </div>

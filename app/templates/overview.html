@@ -37,7 +37,7 @@
           <i data-lucide="refresh-cw"></i><span>Refresh</span>
         </button>
       </div>
-      <div id="trendEmpty" class="state-box" style="display:none;">No threat records logged yet. Upload a CSV on Analyze or run Simulation on Live Monitor.</div>
+      <div id="trendEmpty" class="state-box" style="display:none;">No threat records logged yet. Upload a CSV or select Include simulation to see replay data.</div>
       <div class="chart-box" id="trendWrap"><canvas id="trendChart"></canvas></div>
     </div>
 
@@ -170,7 +170,8 @@ async function loadOverview() {
   const errBox = document.getElementById("overviewError");
   errBox.style.display = "none";
   try {
-    const data = await SentinelIQ.apiFetch("/api/overview");
+    const scope = document.getElementById("includeSimulation").checked ? "?include_simulation=1" : "";
+    const data = await SentinelIQ.apiFetch("/api/overview" + scope);
     lastOverview = data;
     document.getElementById("kpiTotal").textContent = data.kpis.total_records.toLocaleString();
     document.getElementById("kpiThreats").textContent = data.kpis.threats.toLocaleString();
@@ -195,7 +196,7 @@ async function loadOverview() {
       wrap.style.display = "block";
       tbody.innerHTML = data.latest_alerts.map(a => `
         <tr>
-          <td class="font-mono">#${a.id}</td>
+          <td class="font-mono">#${a.id}${a.source_type === "simulation" ? ' <span class="badge badge-accent">Simulation</span>' : ''}</td>
           <td class="font-mono" style="font-size:12px;">${SentinelIQ.escapeHtml(SentinelIQ.formatTime(a.created_at))}</td>
           <td><strong>${SentinelIQ.escapeHtml(a.predicted_class)}</strong>${a.is_anomaly ? ' <span class="badge badge-medium">Suspicious</span>' : ''}</td>
           <td class="font-mono">${SentinelIQ.formatPct(a.confidence)}</td>
@@ -217,6 +218,7 @@ window.addEventListener("sentineliq:theme-change", () => {
   if (lastOverview) renderOverviewCharts(lastOverview);
 });
 
+document.getElementById("includeSimulation").addEventListener("change", () => loadOverview());
 document.addEventListener("DOMContentLoaded", loadOverview);
 </script>
 {% endblock %}

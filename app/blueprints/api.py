@@ -10,6 +10,8 @@ from typing import List, Optional
 from flask import Blueprint, Response, jsonify, request
 from flask_login import current_user, login_required
 from sqlalchemy import case, desc, func
+from sqlalchemy.orm import contains_eager
+from werkzeug.exceptions import BadRequest
 
 from app.extensions import db
 from app.models import Alert, AlertHistory, Prediction, Upload, VALID_ALERT_STATUSES
@@ -82,6 +84,7 @@ def _serialize_alert_row(alert: Alert, include_ground_truth: bool = False) -> di
     row = {
         "id": alert.id,
         "prediction_id": alert.prediction_id,
+        "source_type": pred.upload.source_type if pred and pred.upload else "unknown",
         "predicted_class": alert.predicted_class,
         "confidence": alert.confidence,
         "risk_level": alert.risk_level,
@@ -101,9 +104,35 @@ def _serialize_alert_row(alert: Alert, include_ground_truth: bool = False) -> di
     return row
 
 
+@api_bp.errorhandler(BadRequest)
+def invalid_request(error):
+    return jsonify(error=error.description), 400
+
+
+def _json_object():
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        raise BadRequest(description="Send a JSON object with named fields.")
+    return payload
+
+
+def _include_simulation():
+    return request.args.get("include_simulation", "").lower() in ("1", "true", "yes", "on")
+
+
+def _predictions():
+    query = Prediction.query.join(Upload)
+    return query if _include_simulation() else query.filter(Upload.source_type != "simulation")
+
+
+def _alerts():
+    query = Alert.query.join(Prediction).join(Upload)
+    return query if _include_simulation() else query.filter(Upload.source_type != "simulation")
+
+
 def _build_filtered_alerts_query(params):
     """Apply search, filters, and sorting to the Alert query."""
-    query = Alert.query.join(Prediction, Alert.prediction_id == Prediction.id)
+    query = _alerts().options(contains_eager(Alert.prediction).contains_eager(Prediction.upload))
 
     search = (params.get("search") or "").strip()
     if search:
@@ -159,7 +188,7 @@ def _build_filtered_alerts_query(params):
     else:
         query = query.order_by(desc(Alert.created_at), desc(Alert.id))
 
-    summary_parts = []
+    summary_parts = ["Including simulation" if _include_simulation() else "Excluding simulation"]
     if risk:
         summary_parts.append(f"risk={risk}")
     if status:
@@ -170,7 +199,7 @@ def _build_filtered_alerts_query(params):
         summary_parts.append(f"anomaly={anomaly}")
     if search:
         summary_parts.append(f"search='{search}'")
-    filter_summary = ", ".join(summary_parts) if summary_parts else "All alerts"
+    filter_summary = ", ".join(summary_parts)
     return query, filter_summary
 
 
@@ -179,7 +208,7 @@ def _build_filtered_alerts_query(params):
 def get_metrics():
     metrics = ml_service.get_metrics()
     if not metrics:
-        return jsonify({"error": "Model metrics file not found. Run training first."}), 404
+        return jsonify({"error": "Model metrics are unavailable. Run python train_model.py first."}), 404
     return jsonify(metrics)
 
 
@@ -192,41 +221,35 @@ def get_presets():
 @api_bp.route("/overview", methods=["GET"])
 @login_required
 def get_overview():
-    total_records = db.session.query(func.count(Prediction.id)).scalar() or 0
-    threats = db.session.query(func.count(Prediction.id)).filter(Prediction.predicted_class != "Normal").scalar() or 0
-    anomalies = db.session.query(func.count(Prediction.id)).filter(Prediction.is_anomaly.is_(True)).scalar() or 0
-    critical_alerts = db.session.query(func.count(Alert.id)).filter(Alert.risk_level == "Critical").scalar() or 0
-    false_positives = db.session.query(func.count(Alert.id)).filter(Alert.status == "False positive").scalar() or 0
-    open_alerts = db.session.query(func.count(Alert.id)).filter(Alert.status.in_(["New", "Investigating"])).scalar() or 0
+    predictions = _predictions()
+    alerts = _alerts()
+    attacks = predictions.filter(Prediction.predicted_class != "Normal")
+    total_records = predictions.count()
+    threats = attacks.count()
+    anomalies = predictions.filter(Prediction.is_anomaly.is_(True)).count()
+    critical_alerts = alerts.filter(Alert.risk_level == "Critical").count()
+    false_positives = alerts.filter(Alert.status == "False positive").count()
+    open_alerts = alerts.filter(Alert.status.in_(["New", "Investigating"])).count()
 
-    # Class distribution from predictions table
     class_rows = (
-        db.session.query(Prediction.predicted_class, func.count(Prediction.id))
+        predictions.with_entities(Prediction.predicted_class, func.count(Prediction.id))
         .group_by(Prediction.predicted_class)
         .order_by(desc(func.count(Prediction.id)))
         .all()
     )
-    class_distribution = [{"label": c, "count": int(n)} for c, n in class_rows]
+    class_distribution = [{"label": c, "count": n} for c, n in class_rows]
 
-    # Attack trend grouped by hour bucket (real timestamps from DB)
-    recent_preds = (
-        Prediction.query.filter(Prediction.predicted_class != "Normal")
-        .order_by(Prediction.created_at.asc())
-        .limit(1000)
-        .all()
+    # Group before limiting. Keep the year in the SQL key for chronological order.
+    hour = func.strftime("%Y-%m-%d %H:00", Prediction.created_at)
+    recent = (
+        attacks.with_entities(hour, func.count(Prediction.id))
+        .group_by(hour).order_by(hour.desc()).limit(12).all()
     )
-    trend_buckets = {}
-    for p in recent_preds:
-        dt = p.created_at
-        key = dt.strftime("%m-%d %H:00") if dt else "Unknown"
-        trend_buckets[key] = trend_buckets.get(key, 0) + 1
-    trend = [{"bucket": k, "threats": v} for k, v in list(trend_buckets.items())[-12:]]
+    trend = [{"bucket": bucket[5:], "threats": n} for bucket, n in reversed(recent)]
 
     latest_alerts_rows = (
-        Alert.query.join(Prediction)
-        .order_by(desc(Alert.created_at), desc(Alert.id))
-        .limit(8)
-        .all()
+        alerts.options(contains_eager(Alert.prediction).contains_eager(Prediction.upload))
+        .order_by(desc(Alert.created_at), desc(Alert.id)).limit(8).all()
     )
     latest_alerts = [_serialize_alert_row(a, include_ground_truth=False) for a in latest_alerts_rows]
 
@@ -254,10 +277,7 @@ def analyze_csv():
     except ValidationError as exc:
         return jsonify({"error": str(exc)}), 400
 
-    try:
-        results = ml_service.predict_dataframe(clean_df)
-    except Exception as exc:
-        return jsonify({"error": f"Prediction failed: {exc}"}), 500
+    results = ml_service.predict_dataframe(clean_df)
 
     threat_count = sum(1 for r in results if r["predicted_class"] != "Normal" or r["is_anomaly"])
     upload = Upload(
@@ -304,17 +324,13 @@ def analyze_csv():
 @api_bp.route("/analyze/manual", methods=["POST"])
 @login_required
 def analyze_manual():
-    payload = request.get_json(silent=True)
-    if payload is None:
-        return jsonify({"error": "Expected JSON body with NSL-KDD feature values."}), 400
+    payload = _json_object()
 
     try:
         clean_df = validate_manual_record(payload)
         result = ml_service.predict_dataframe(clean_df)[0]
     except ValidationError as exc:
         return jsonify({"error": str(exc)}), 400
-    except Exception as exc:
-        return jsonify({"error": f"Prediction failed: {exc}"}), 500
 
     shap_items = ml_service.explain_record(result["features"], result["predicted_class"], top_k=5)
     upload = Upload(
@@ -352,7 +368,7 @@ def simulation_next():
 
     Ground truth is returned and stored ONLY in Simulation mode.
     """
-    payload = request.get_json(silent=True) or {}
+    payload = _json_object()
     X_sim, y_sim = ml_service.get_simulation_dataset()
     idx = payload.get("sample_index")
     if not isinstance(idx, int) or idx < 0 or idx >= len(X_sim):
@@ -414,7 +430,7 @@ def list_alerts():
 @api_bp.route("/alerts/<int:alert_id>", methods=["GET"])
 @login_required
 def get_alert_detail(alert_id: int):
-    alert = Alert.query.get(alert_id)
+    alert = db.session.get(Alert, alert_id)
     if alert is None:
         return jsonify({"error": "Alert not found."}), 404
 
@@ -459,11 +475,11 @@ def get_alert_detail(alert_id: int):
 @api_bp.route("/alerts/<int:alert_id>", methods=["PATCH"])
 @login_required
 def update_alert(alert_id: int):
-    alert = Alert.query.get(alert_id)
+    payload = _json_object()
+    alert = db.session.get(Alert, alert_id)
     if alert is None:
         return jsonify({"error": "Alert not found."}), 404
 
-    payload = request.get_json(silent=True) or {}
     new_status = payload.get("status")
     note = payload.get("notes")
 
@@ -498,16 +514,20 @@ def update_alert(alert_id: int):
 @api_bp.route("/alerts/bulk", methods=["POST"])
 @login_required
 def bulk_update_alerts():
-    payload = request.get_json(silent=True) or {}
+    payload = _json_object()
     alert_ids = payload.get("alert_ids") or []
     new_status = payload.get("status")
 
-    if not isinstance(alert_ids, list) or not alert_ids:
-        return jsonify({"error": "Select at least one alert."}), 400
+    if (not isinstance(alert_ids, list) or not alert_ids
+            or any(type(i) is not int or not 0 < i < 2**63 for i in alert_ids)):
+        return jsonify({"error": "Select alerts using a list of positive integer IDs."}), 400
+    alert_ids = set(alert_ids)
     if new_status not in VALID_ALERT_STATUSES:
         return jsonify({"error": f"Invalid status. Choose one of: {', '.join(VALID_ALERT_STATUSES)}."}), 400
 
     alerts = Alert.query.filter(Alert.id.in_(alert_ids)).all()
+    if len(alerts) != len(alert_ids):
+        return jsonify({"error": "Some alerts no longer exist. Refresh the queue and try again."}), 400
     for alert in alerts:
         old_status = alert.status
         alert.status = new_status
@@ -527,7 +547,7 @@ def bulk_update_alerts():
 def delete_alert(alert_id: int):
     if not current_user.is_admin:
         return jsonify({"error": "Admin role is required to delete alerts."}), 403
-    alert = Alert.query.get(alert_id)
+    alert = db.session.get(Alert, alert_id)
     if alert is None:
         return jsonify({"error": "Alert not found."}), 404
     db.session.delete(alert)
@@ -565,14 +585,14 @@ def export_pdf():
 @login_required
 def get_analytics():
     def grouped_counts(column, attacks_only=True, limit=10):
-        q = db.session.query(column, func.count(Prediction.id))
+        q = _predictions().with_entities(column, func.count(Prediction.id))
         if attacks_only:
             q = q.filter(Prediction.predicted_class != "Normal")
         rows = q.group_by(column).order_by(desc(func.count(Prediction.id))).limit(limit).all()
         return [{"label": str(lbl), "count": int(cnt)} for lbl, cnt in rows]
 
     risk_rows = (
-        db.session.query(Alert.risk_level, func.count(Alert.id))
+        _alerts().with_entities(Alert.risk_level, func.count(Alert.id))
         .group_by(Alert.risk_level)
         .all()
     )
@@ -583,7 +603,7 @@ def get_analytics():
     ]
 
     status_rows = (
-        db.session.query(Alert.status, func.count(Alert.id))
+        _alerts().with_entities(Alert.status, func.count(Alert.id))
         .group_by(Alert.status)
         .all()
     )

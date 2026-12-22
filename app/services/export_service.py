@@ -14,6 +14,12 @@ from reportlab.lib.units import cm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 
+def _csv_cell(value):
+    if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + value
+    return value
+
+
 def export_alerts_csv(alerts: Iterable) -> bytes:
     """Serialize filtered Alert rows into UTF-8 CSV bytes."""
     buf = io.StringIO()
@@ -35,7 +41,7 @@ def export_alerts_csv(alerts: Iterable) -> bytes:
     ])
     for alert in alerts:
         pred = alert.prediction
-        writer.writerow([
+        cells = [
             alert.id,
             alert.created_at.strftime("%Y-%m-%d %H:%M:%S") if alert.created_at else "",
             alert.predicted_class,
@@ -48,8 +54,9 @@ def export_alerts_csv(alerts: Iterable) -> bytes:
             pred.flag if pred else "",
             f"{pred.src_bytes:g}" if pred else "",
             f"{pred.dst_bytes:g}" if pred else "",
-            (alert.notes or "").replace("\r", " ").replace("\n", " "),
-        ])
+            alert.notes or "",
+        ]
+        writer.writerow(_csv_cell(value) for value in cells)
     return buf.getvalue().encode("utf-8")
 
 

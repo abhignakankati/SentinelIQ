@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ code }} · {{ title }} · SentinelIQ</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/sentineliq.css') }}">
+</head>
+<body>
+  <main class="content">
+    <section class="soc-card">
+      <p class="font-mono">SentinelIQ / {{ code }}</p>
+      <h1>{{ title }}</h1>
+      <p>{{ message }}</p>
+      <a class="btn btn-accent" href="{{ url_for('pages.overview') }}">Return to dashboard</a>
+    </section>
+  </main>
+</body>
+</html>

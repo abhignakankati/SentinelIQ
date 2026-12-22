@@ -125,6 +125,7 @@ let totalPages = 1;
 
 function currentQueryParams() {
   const p = new URLSearchParams();
+  if (document.getElementById("includeSimulation").checked) p.set("include_simulation", "1");
   const s = document.getElementById("fSearch").value.trim();
   const r = document.getElementById("fRisk").value;
   const st = document.getElementById("fStatus").value;
@@ -164,6 +165,8 @@ async function loadAlerts(page = 1) {
   document.getElementById("alertsEmpty").style.display = "none";
   document.getElementById("alertsTableWrap").style.display = "none";
   document.getElementById("selectAllBox").checked = false;
+  document.getElementById("alertsBody").replaceChildren();
+  updateSelectedCount();
 
   try {
     const data = await SentinelIQ.apiFetch("/api/alerts?" + params.toString());
@@ -177,7 +180,7 @@ async function loadAlerts(page = 1) {
       document.getElementById("alertsBody").innerHTML = data.items.map(a => `
         <tr>
           <td><input type="checkbox" class="alert-check" value="${a.id}" onchange="updateSelectedCount()" aria-label="Select alert ${a.id}" /></td>
-          <td class="font-mono">#${a.id}</td>
+          <td class="font-mono">#${a.id}${a.source_type === "simulation" ? ' <span class="badge badge-accent">Simulation</span>' : ''}</td>
           <td class="font-mono" style="font-size:12px;">${SentinelIQ.escapeHtml(SentinelIQ.formatTime(a.created_at))}</td>
           <td><strong>${SentinelIQ.escapeHtml(a.predicted_class)}</strong>${a.is_anomaly ? ' <span class="badge badge-medium">Suspicious</span>' : ''}</td>
           <td class="font-mono">${SentinelIQ.formatPct(a.confidence)}</td>
@@ -228,6 +231,7 @@ async function applyBulkStatus() {
   }
 }
 
+document.getElementById("includeSimulation").addEventListener("change", () => loadAlerts(1));
 document.addEventListener("DOMContentLoaded", () => loadAlerts(1));
 </script>
 {% endblock %}
