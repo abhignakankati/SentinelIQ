@@ -218,6 +218,19 @@ def get_presets():
     return jsonify(PRESET_EXAMPLES)
 
 
+def _risk_distribution():
+    risk_rows = (
+        _alerts().with_entities(Alert.risk_level, func.count(Alert.id))
+        .group_by(Alert.risk_level)
+        .all()
+    )
+    risk_map = {lvl: int(cnt) for lvl, cnt in risk_rows}
+    return [
+        {"label": lvl, "count": risk_map.get(lvl, 0)}
+        for lvl in ("Critical", "High", "Medium", "Low")
+    ]
+
+
 @api_bp.route("/overview", methods=["GET"])
 @login_required
 def get_overview():
@@ -264,6 +277,7 @@ def get_overview():
         },
         "class_distribution": class_distribution,
         "attack_trend": trend,
+        "risk_distribution": _risk_distribution(),
         "latest_alerts": latest_alerts,
     })
 
@@ -591,17 +605,6 @@ def get_analytics():
         rows = q.group_by(column).order_by(desc(func.count(Prediction.id))).limit(limit).all()
         return [{"label": str(lbl), "count": int(cnt)} for lbl, cnt in rows]
 
-    risk_rows = (
-        _alerts().with_entities(Alert.risk_level, func.count(Alert.id))
-        .group_by(Alert.risk_level)
-        .all()
-    )
-    risk_map = {lvl: int(cnt) for lvl, cnt in risk_rows}
-    risk_distribution = [
-        {"label": lvl, "count": risk_map.get(lvl, 0)}
-        for lvl in ("Critical", "High", "Medium", "Low")
-    ]
-
     status_rows = (
         _alerts().with_entities(Alert.status, func.count(Alert.id))
         .group_by(Alert.status)
@@ -613,6 +616,6 @@ def get_analytics():
         "by_protocol": grouped_counts(Prediction.protocol_type, attacks_only=True, limit=10),
         "by_service": grouped_counts(Prediction.service, attacks_only=True, limit=10),
         "by_flag": grouped_counts(Prediction.flag, attacks_only=True, limit=10),
-        "risk_distribution": risk_distribution,
+        "risk_distribution": _risk_distribution(),
         "status_distribution": status_distribution,
     })

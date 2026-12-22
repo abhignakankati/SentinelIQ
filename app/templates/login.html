@@ -1,13 +1,12 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sign In — SentinelIQ</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}">
+  <script src="{{ url_for('static', filename='vendor/lucide.min.js') }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/sentineliq.css') }}" />
 </head>
 <body style="display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;">

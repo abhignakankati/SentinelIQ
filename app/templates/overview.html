@@ -1,224 +1,77 @@
-{% extends "base.html" %}
-{% block title %}Overview{% endblock %}
-{% block page_title %}Overview{% endblock %}
-
+{% extends "workspace.html" %}
+{% from "components.html" import metric, icon %}
+{% block scripts %}
+  <script defer src="{{ url_for('static', filename='vendor/chart.umd.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/overview.js') }}"></script>
+{% endblock %}
 {% block content %}
-<div class="space-y">
-  <div id="overviewError" class="error-banner" style="display:none;"></div>
-
-  <div class="kpi-grid">
-    <div class="soc-card">
-      <div class="kpi-label">Records Analyzed</div>
-      <div class="kpi-value font-mono" id="kpiTotal">-</div>
-      <div class="kpi-sub">Total saved predictions</div>
-    </div>
-    <div class="soc-card">
-      <div class="kpi-label">Threats Detected</div>
-      <div class="kpi-value font-mono" id="kpiThreats" style="color:var(--high);">-</div>
-      <div class="kpi-sub"><span id="kpiAnomalies">0</span> anomaly flags</div>
-    </div>
-    <div class="soc-card">
-      <div class="kpi-label">Critical Alerts</div>
-      <div class="kpi-value font-mono" id="kpiCritical" style="color:var(--critical);">-</div>
-      <div class="kpi-sub"><span id="kpiOpen">0</span> open in triage queue</div>
-    </div>
-    <div class="soc-card">
-      <div class="kpi-label">False Positives</div>
-      <div class="kpi-value font-mono" id="kpiFP" style="color:var(--medium);">-</div>
-      <div class="kpi-sub">Marked by analysts</div>
-    </div>
+<div class="heading">
+  <div>
+    <h1>Security overview</h1>
+    <p id="updated" role="status">Loading records…</p>
   </div>
-
-  <div class="grid-asymmetric">
-    <div class="soc-card">
-      <div class="soc-card-header">
-        <h2 class="soc-card-title"><i data-lucide="trending-up"></i> Attack Trend (Hourly Buckets)</h2>
-        <button type="button" class="btn btn-sm" onclick="loadOverview()">
-          <i data-lucide="refresh-cw"></i><span>Refresh</span>
-        </button>
-      </div>
-      <div id="trendEmpty" class="state-box" style="display:none;">No threat records logged yet. Upload a CSV or select Include simulation to see replay data.</div>
-      <div class="chart-box" id="trendWrap"><canvas id="trendChart"></canvas></div>
-    </div>
-
-    <div class="soc-card">
-      <div class="soc-card-header">
-        <h2 class="soc-card-title"><i data-lucide="pie-chart"></i> Predicted Class Breakdown</h2>
-      </div>
-      <div id="donutEmpty" class="state-box" style="display:none;">No classified records yet.</div>
-      <div class="chart-box" id="donutWrap"><canvas id="donutChart"></canvas></div>
-    </div>
+  <a class="action" href="{{ url_for('pages.analyze') }}">{{ icon('upload') }} Analyze<span> records</span></a>
+</div>
+<noscript>Enable JavaScript to load the dashboard.</noscript>
+<section class="notice" id="failure" role="alert" hidden>
+  <span id="message"></span><button class="action" id="retry">Retry</button>
+</section>
+<section class="notice" id="empty" hidden>
+  {{ icon('database') }} No records in this view. Analyze a CSV or a single connection to get started.
+</section>
+<div id="dashboard" aria-busy="true">
+  <div class="metrics">
+    {% call metric('records','database','Records analyzed','cyan') %}Saved predictions{% endcall %}
+    {% call metric('threats','shield-alert','Threats detected','orange') %}<span id="anomalies">—</span> anomaly flags{% endcall %}
+    {% call metric('critical','octagon-alert','Critical alerts','red') %}<span id="open">—</span> open across all risks{% endcall %}
+    {% call metric('false','shield-check','False positives','green') %}Marked by analysts{% endcall %}
   </div>
-
-  <div class="soc-card">
-    <div class="soc-card-header">
-      <h2 class="soc-card-title"><i data-lucide="bell"></i> Latest Alerts</h2>
-      <a href="{{ url_for('pages.alerts') }}" class="btn btn-sm">
-        <i data-lucide="arrow-right"></i><span>Open Alert Queue</span>
-      </a>
-    </div>
-    <div id="latestAlertsLoading" class="state-box"><span class="spinner"></span>Loading alerts...</div>
-    <div id="latestAlertsEmpty" class="state-box" style="display:none;">No alerts yet. Analyze a CSV or single record to populate the triage queue.</div>
-    <div class="table-wrap" id="latestAlertsWrap" style="display:none;">
-      <table class="soc-table">
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Timestamp</th>
-            <th>Class</th>
-            <th>Confidence</th>
-            <th>Risk</th>
-            <th>Proto / Service / Flag</th>
-            <th>Status</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody id="latestAlertsBody"></tbody>
+  <div class="panels">
+    <section class="panel trend">
+      <div class="panel-head">
+        <h2>Attack trend</h2>
+        <span class="caption">{{ icon('clock-3') }} Hourly · UTC</span>
+      </div>
+      <p class="empty" id="trendEmpty" hidden>No threats detected in this view.</p>
+      <figure id="plot">
+        <canvas id="timeline" role="img" aria-label="Latest active hours by threat count" aria-describedby="points"></canvas>
+        <figcaption class="sr" id="points"></figcaption>
+      </figure>
+    </section>
+    <section class="panel classes">
+      <div class="panel-head"><h2>Class distribution</h2></div>
+      <p class="empty" id="classEmpty" hidden>No predictions yet.</p>
+      <div id="mix">
+        <figure class="ring">
+          <canvas id="donut" aria-hidden="true"></canvas>
+          <figcaption><strong id="total"></strong>Records</figcaption>
+        </figure>
+        <ul id="legend" aria-label="Predicted classes"></ul>
+      </div>
+    </section>
+    <section class="panel latest">
+      <div class="panel-head">
+        <h2>Latest alerts</h2>
+        <a class="link" id="queue" href="{{ url_for('pages.alerts') }}">View all {{ icon('arrow-right') }}</a>
+      </div>
+      <p class="empty" id="alertEmpty" hidden>No alerts in this view.</p>
+      <table aria-label="Latest alerts">
+        <thead><tr><th>Alert ID</th><th>Class</th><th>Confidence</th><th>Risk</th><th>Status</th><th>Time (UTC)</th><th aria-label="Inspect"></th></tr></thead>
+        <tbody id="alerts"></tbody>
       </table>
-    </div>
-  </div>
-
-  <div class="info-banner">
-    <strong>Risk ranking rule:</strong> {{ risk_rule }}
+      <button id="more" class="link" aria-controls="alerts" aria-expanded="false" hidden>Show more alerts</button>
+    </section>
+    <section class="panel risks">
+      <div class="panel-head"><h2>Alert risk</h2><span id="alertTotal" class="caption"></span></div>
+      <p id="riskEmpty" class="empty" hidden>No alerts to rank yet.</p>
+      <ul id="bars"></ul>
+      <button class="link rule" id="explain">{{ icon('circle-help') }} How is risk scored?</button>
+    </section>
   </div>
 </div>
-{% endblock %}
-
-{% block scripts %}
-<script>
-let trendChart = null;
-let donutChart = null;
-let lastOverview = null;
-
-function renderOverviewCharts(data) {
-  const colors = SentinelIQ.chartColors();
-
-  // Trend chart
-  const trendEmpty = document.getElementById("trendEmpty");
-  const trendWrap = document.getElementById("trendWrap");
-  if (!data.attack_trend || data.attack_trend.length === 0) {
-    trendEmpty.style.display = "block";
-    trendWrap.style.display = "none";
-  } else {
-    trendEmpty.style.display = "none";
-    trendWrap.style.display = "block";
-    if (trendChart) trendChart.destroy();
-    trendChart = new Chart(document.getElementById("trendChart"), {
-      type: "line",
-      data: {
-        labels: data.attack_trend.map(x => x.bucket),
-        datasets: [{
-          label: "Threat Records",
-          data: data.attack_trend.map(x => x.threats),
-          borderColor: colors.accent,
-          backgroundColor: "rgba(34,211,238,0.14)",
-          fill: true,
-          tension: 0.3,
-          pointRadius: 3
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: colors.text } } },
-        scales: {
-          x: { ticks: { color: colors.text }, grid: { color: colors.grid } },
-          y: { beginAtZero: true, ticks: { color: colors.text, precision: 0 }, grid: { color: colors.grid } }
-        }
-      }
-    });
-  }
-
-  // Class donut chart
-  const donutEmpty = document.getElementById("donutEmpty");
-  const donutWrap = document.getElementById("donutWrap");
-  if (!data.class_distribution || data.class_distribution.length === 0) {
-    donutEmpty.style.display = "block";
-    donutWrap.style.display = "none";
-  } else {
-    donutEmpty.style.display = "none";
-    donutWrap.style.display = "block";
-    if (donutChart) donutChart.destroy();
-    const classColorMap = {
-      Normal: colors.low,
-      DoS: colors.critical,
-      Probe: colors.medium,
-      R2L: colors.high,
-      U2R: colors.purple
-    };
-    donutChart = new Chart(document.getElementById("donutChart"), {
-      type: "doughnut",
-      data: {
-        labels: data.class_distribution.map(x => x.label),
-        datasets: [{
-          data: data.class_distribution.map(x => x.count),
-          backgroundColor: data.class_distribution.map(x => classColorMap[x.label] || colors.accent),
-          borderWidth: 0
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        cutout: "62%",
-        plugins: { legend: { position: "bottom", labels: { color: colors.text } } }
-      }
-    });
-  }
-}
-
-async function loadOverview() {
-  const errBox = document.getElementById("overviewError");
-  errBox.style.display = "none";
-  try {
-    const scope = document.getElementById("includeSimulation").checked ? "?include_simulation=1" : "";
-    const data = await SentinelIQ.apiFetch("/api/overview" + scope);
-    lastOverview = data;
-    document.getElementById("kpiTotal").textContent = data.kpis.total_records.toLocaleString();
-    document.getElementById("kpiThreats").textContent = data.kpis.threats.toLocaleString();
-    document.getElementById("kpiAnomalies").textContent = data.kpis.anomalies.toLocaleString();
-    document.getElementById("kpiCritical").textContent = data.kpis.critical_alerts.toLocaleString();
-    document.getElementById("kpiOpen").textContent = data.kpis.open_alerts.toLocaleString();
-    document.getElementById("kpiFP").textContent = data.kpis.false_positives.toLocaleString();
-
-    renderOverviewCharts(data);
-
-    const loading = document.getElementById("latestAlertsLoading");
-    const empty = document.getElementById("latestAlertsEmpty");
-    const wrap = document.getElementById("latestAlertsWrap");
-    const tbody = document.getElementById("latestAlertsBody");
-    loading.style.display = "none";
-
-    if (!data.latest_alerts || data.latest_alerts.length === 0) {
-      empty.style.display = "block";
-      wrap.style.display = "none";
-    } else {
-      empty.style.display = "none";
-      wrap.style.display = "block";
-      tbody.innerHTML = data.latest_alerts.map(a => `
-        <tr>
-          <td class="font-mono">#${a.id}${a.source_type === "simulation" ? ' <span class="badge badge-accent">Simulation</span>' : ''}</td>
-          <td class="font-mono" style="font-size:12px;">${SentinelIQ.escapeHtml(SentinelIQ.formatTime(a.created_at))}</td>
-          <td><strong>${SentinelIQ.escapeHtml(a.predicted_class)}</strong>${a.is_anomaly ? ' <span class="badge badge-medium">Suspicious</span>' : ''}</td>
-          <td class="font-mono">${SentinelIQ.formatPct(a.confidence)}</td>
-          <td>${SentinelIQ.riskBadge(a.risk_level)}</td>
-          <td class="font-mono" style="font-size:12px;">${SentinelIQ.escapeHtml(a.protocol_type)} / ${SentinelIQ.escapeHtml(a.service)} / ${SentinelIQ.escapeHtml(a.flag)}</td>
-          <td>${SentinelIQ.statusBadge(a.status)}</td>
-          <td><a href="/alerts/${a.id}" class="btn btn-sm">Inspect</a></td>
-        </tr>
-      `).join("");
-    }
-  } catch (err) {
-    document.getElementById("latestAlertsLoading").style.display = "none";
-    errBox.textContent = err.message;
-    errBox.style.display = "block";
-  }
-}
-
-window.addEventListener("sentineliq:theme-change", () => {
-  if (lastOverview) renderOverviewCharts(lastOverview);
-});
-
-document.getElementById("includeSimulation").addEventListener("change", () => loadOverview());
-document.addEventListener("DOMContentLoaded", loadOverview);
-</script>
+<dialog aria-labelledby="ruleTitle">
+  <div class="panel-head"><h2 id="ruleTitle">Risk scoring</h2><form method="dialog"><button class="square" aria-label="Close">{{ icon('x') }}</button></form></div>
+  <p>{{ risk_rule }}</p>
+</dialog>
+<div class="toast" role="status" id="toast" hidden></div>
 {% endblock %}

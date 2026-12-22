@@ -1,19 +1,14 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}">
   <meta charset="UTF-8" />
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{% block title %}SentinelIQ{% endblock %} — Intrusion Detection &amp; Alert Triage</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = { corePlugins: { preflight: false } };
-  </script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}">
+  <script src="{{ url_for('static', filename='vendor/lucide.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='vendor/chart.umd.js') }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/sentineliq.css') }}" />
 </head>
 <body>
@@ -91,9 +86,10 @@
       </header>
 
       <main class="content">
-        {% if active_page in ('overview', 'analytics', 'alerts') %}
+        {% if active_page in ('analytics', 'alerts') %}
         <label class="simulation-filter">
-          <input type="checkbox" id="includeSimulation" name="include_simulation" autocomplete="off">
+          <input type="checkbox" id="includeSimulation" name="include_simulation" autocomplete="off"
+                 {% if request.args.get("include_simulation") == "1" %}checked{% endif %}>
           Include simulation
         </label>
         {% endif %}

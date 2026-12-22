@@ -1,0 +1,30 @@
+{% macro icon(name) -%}
+<i data-lucide="{{ name }}" aria-hidden="true"></i>
+{%- endmacro %}
+
+{% macro brand() %}
+<a class="brand" href="{{ url_for('pages.overview') }}" aria-label="SentinelIQ home">
+  <svg width="34" height="38" viewBox="0 0 36 40" fill="none" aria-hidden="true">
+    <path d="M18 2 33 8v10q0 12-15 20Q3 30 3 18V8Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M8 18q10-13 20 0-10 13-20 0Z" fill="currentColor"/>
+    <circle cx="18" cy="18" r="3.7" class="pupil"/>
+  </svg>
+  <span>Sentinel<b>IQ</b></span>
+</a>
+{% endmacro %}
+
+{% macro nav_link(page, glyph, label, active) %}
+<a href="{{ url_for('pages.' ~ page) }}" {% if active == page %}aria-current="page"{% endif %}>
+  {{ icon(glyph) }}{{ label }}
+  {% if page == 'alerts' %}<span id="openCount" class="count" hidden></span>{% endif %}
+  {% if page == 'monitor' %}<small>Sim</small>{% endif %}
+</a>
+{% endmacro %}
+
+{% macro metric(key, glyph, label, tone) %}
+<section class="panel metric {{ tone }}">
+  <h2><span class="tile">{{ icon(glyph) }}</span>{{ label }}</h2>
+  <strong id="{{ key }}">—</strong>
+  <p>{{ caller() }}</p>
+</section>
+{% endmacro %}

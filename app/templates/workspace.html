@@ -1,0 +1,56 @@
+{% from "components.html" import brand, icon, nav_link %}
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}">
+  <meta charset="utf-8">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Overview{% endblock %} · SentinelIQ</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/fonts.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/workspace.css') }}">
+  <script src="{{ url_for('static', filename='js/sentineliq.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='vendor/lucide.min.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/workspace.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<aside id="rail" aria-label="Workspace">
+  <div class="brand-row">{{ brand() }}<button class="square mobile" id="closeNav" aria-label="Close navigation">{{ icon('x') }}</button></div>
+  <nav aria-label="Main navigation">
+    <h2>Operations</h2>
+    {{ nav_link('overview','layout-dashboard','Overview',active_page) }}
+    {{ nav_link('analyze','scan-line','Analyze',active_page) }}
+    {{ nav_link('monitor','activity','Live Monitor',active_page) }}
+    {{ nav_link('alerts','bell','Alerts',active_page) }}
+    <h2>Insights</h2>
+    {{ nav_link('analytics','chart-no-axes-combined','Analytics',active_page) }}
+    {{ nav_link('performance','cpu','Model performance',active_page) }}
+    {{ nav_link('about','circle-help','About',active_page) }}
+  </nav>
+  <div class="profile">
+    <span class="avatar">{{ current_user.username[:2]|upper }}</span>
+    <div><strong>{{ current_user.username }}</strong><small>{{ current_user.role }}</small></div>
+    <form method="post" action="{{ url_for('auth.logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="square" aria-label="Sign out" title="Sign out">{{ icon('log-out') }}</button>
+    </form>
+  </div>
+</aside>
+<div id="shade" hidden></div>
+<div id="workspace">
+  <header>
+    <button class="square mobile" id="openNav" aria-label="Open navigation" aria-controls="rail" aria-expanded="false">{{ icon('menu') }}</button>
+    <div class="mobile">{{ brand() }}</div>
+    <div class="crumb">{{ icon('panels-top-left') }} Operations {{ icon('chevron-right') }} <strong>Overview</strong></div>
+    <div class="tools">
+      <label class="scope"><input type="checkbox" id="includeSimulation" role="switch" autocomplete="off">Include simulation</label>
+      <button id="refresh" class="square" aria-label="Refresh overview" title="Refresh overview">{{ icon('refresh-cw') }}</button>
+      <button id="theme" class="square" aria-label="Toggle color theme" title="Toggle color theme">{{ icon('sun') }}{{ icon('moon') }}</button>
+    </div>
+  </header>
+  <main id="content" tabindex="-1">{% block content %}{% endblock %}</main>
+</div>
+</body>
+</html>

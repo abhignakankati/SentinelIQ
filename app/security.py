@@ -99,14 +99,12 @@ def init_security(app):
         headers["X-Frame-Options"] = "DENY"
         headers["Referrer-Policy"] = "no-referrer"
         headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-        # Current Jinja pages use inline handlers and external UI libraries.
+        # Older pages still have inline scripts and styles. Overview uses local assets only.
+        scripts = "'self'" if request.endpoint == "pages.overview" else "'self' 'unsafe-inline'"
         headers["Content-Security-Policy"] = (
             "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
             "object-src 'none'; form-action 'self'; img-src 'self' data:; "
-            "script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com "
-            "https://cdn.jsdelivr.net https://unpkg.com; "
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-            "font-src 'self' https://fonts.gstatic.com"
+            f"script-src {scripts}; style-src 'self' 'unsafe-inline'; font-src 'self'"
         )
         if request.is_secure:
             headers["Strict-Transport-Security"] = "max-age=31536000"
