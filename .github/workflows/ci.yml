@@ -30,10 +30,14 @@ jobs:
         run: |
           # Keep pytest's exit status and expose failed test names in the job summary.
           set -o pipefail
-          python -m pytest -q --tb=short | tee "$RUNNER_TEMP/pytest.log" || {
+          python -m pytest -q --tb=short -vv | tee "$RUNNER_TEMP/pytest.log" || {
             while read -r status test_name rest; do
               if [[ "$status" == FAILED || "$status" == ERROR ]]; then
-                echo "::error file=${test_name%%::*}::$test_name"
+                detail=""
+                if [[ "$test_name" == tests/test_prompt2.py::test_header_in_chromium* ]]; then
+                  detail=" ${rest:0:350}"
+                fi
+                echo "::error file=${test_name%%::*}::$test_name$detail"
               fi
             done < "$RUNNER_TEMP/pytest.log"
             exit 1

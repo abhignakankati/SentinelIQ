@@ -181,11 +181,22 @@ def test_simulation_first_request(client, monkeypatch):
     assert r.status_code == 200 and r.json["mode"] == "simulation"
 
 
+def browser_executable():
+    return (shutil.which("google-chrome") or shutil.which("chromium") or
+            shutil.which("chrome") or shutil.which("chrome.exe", path=os.path.join(
+                  os.getenv("ProgramFiles", ""), "Google", "Chrome", "Application")))
+
+
+def test_prefer_installed_chrome_over_chromium_launcher(monkeypatch):
+    # Ubuntu may have a Chromium launcher even without a usable snap.
+    paths = {"chromium": "/snap/bin/chromium", "google-chrome": "/usr/bin/google-chrome"}
+    monkeypatch.setattr(shutil, "which", paths.get)
+    assert browser_executable() == paths["google-chrome"]
+
+
 @pytest.mark.parametrize("width", [390, 1440])
 def test_header_in_chromium(client, tmp_path, width):
-    chrome = (shutil.which("chromium") or shutil.which("google-chrome") or
-              shutil.which("chrome") or shutil.which("chrome.exe", path=os.path.join(
-                  os.getenv("ProgramFiles", ""), "Google", "Chrome", "Application")))
+    chrome = browser_executable()
     if not chrome:
         pytest.skip("Chrome or Chromium required for layout checks")
     page = client.get("/performance").text
