@@ -2,6 +2,7 @@
 
 import io
 import os
+import re
 import secrets
 import pandas as pd
 import pytest
@@ -19,7 +20,6 @@ def client(tmp_path, monkeypatch):
     test_app = create_app({
         "TESTING": True,
         "SQLALCHEMY_DATABASE_URI": f"sqlite:///{db_file.as_posix()}",
-        "WTF_CSRF_ENABLED": False,
     })
     assert test_app.debug is False
     with test_app.test_client() as test_client:
@@ -27,7 +27,13 @@ def client(tmp_path, monkeypatch):
 
 
 def _login(client, username, password):
-    return client.post("/login", data={"username": username, "password": password}, follow_redirects=False)
+    client.environ_base.pop("HTTP_X_CSRFTOKEN", None)
+    token = re.search(r'name="csrf_token" value="([^"]+)"', client.get("/login").text)[1]
+    response = client.post("/login", data={"username": username, "password": password, "csrf_token": token})
+    if response.status_code == 302:
+        page = client.get("/")
+        client.environ_base["HTTP_X_CSRFTOKEN"] = re.search(r'name="csrf-token" content="([^"]+)"', page.text)[1]
+    return response
 
 
 def test_unauthenticated_access_redirects_or_401(client):

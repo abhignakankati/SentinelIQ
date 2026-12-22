@@ -16,19 +16,22 @@ from app.blueprints.auth import auth_bp
 from app.blueprints.pages import pages_bp
 from app.extensions import db, login_manager
 from app.models import User
+from app.security import init_security, local_secret
 from app.services.ml_service import ModelNotTrained
 
 
-def seed_default_users() -> None:
+def seed_default_users() -> dict[str, str]:
     """Create default Admin and Analyst accounts if the users table is empty."""
-    if User.query.count() > 0:
-        return
+    if User.query.first() is not None:
+        return {}
+    generated = {}
+
     def initial_password(role: str) -> str:
         configured = os.environ.get(f"SENTINELIQ_{role.upper()}_PASSWORD")
         if configured:
             return configured
         password = secrets.token_urlsafe(24)
-        print(f"Initial local password for {role}: {password}", file=sys.stderr)
+        generated[role] = password
         return password
 
     admin_password = initial_password("admin")
@@ -42,24 +45,40 @@ def seed_default_users() -> None:
 
     db.session.add_all([admin, analyst])
     db.session.commit()
+    for role, password in generated.items():
+        print(f"Initial local password for {role}: {password}", file=sys.stderr)
+    return generated
 
 
 def create_app(test_config: dict | None = None) -> Flask:
     """Create and configure the SentinelIQ Flask application."""
-    flask_app = Flask(__name__, template_folder="templates", static_folder="static")
-
-    default_db_path = BASE_DIR / "instance" / "sentineliq.db"
-    default_db_path.parent.mkdir(parents=True, exist_ok=True)
-
+    instance = BASE_DIR / "instance"
+    flask_app = Flask(__name__, instance_path=str(instance))
+    default_db_path = instance / "sentineliq.db"
     flask_app.config.from_mapping(
-        SECRET_KEY=os.environ.get("SENTINELIQ_SECRET_KEY") or secrets.token_hex(32),
-        SQLALCHEMY_DATABASE_URI=os.environ.get("DATABASE_URL", f"sqlite:///{default_db_path.as_posix()}"),
+        SECRET_KEY=os.environ.get("SENTINELIQ_SECRET_KEY"),
+        SQLALCHEMY_DATABASE_URI=os.environ.get("DATABASE_URL"),
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
         MAX_CONTENT_LENGTH=6 * 1024 * 1024,
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=os.environ.get("SENTINELIQ_SECURE_COOKIES") == "1",
+        DEMO=os.environ.get("SENTINELIQ_DEMO") == "1",
     )
-    if test_config:
-        flask_app.config.update(test_config)
+    config = flask_app.config
+    config.update(test_config or {})
+    if flask_app.testing:
+        config["SQLALCHEMY_DATABASE_URI"] = (test_config or {}).get(
+            "SQLALCHEMY_DATABASE_URI", "sqlite:///:memory:"
+        )
+    if not config["SQLALCHEMY_DATABASE_URI"]:
+        instance.mkdir(mode=0o700, parents=True, exist_ok=True)
+        config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{default_db_path.as_posix()}"
+    if not config["SECRET_KEY"]:
+        ephemeral = flask_app.testing or config["SQLALCHEMY_DATABASE_URI"] == "sqlite:///:memory:"
+        config["SECRET_KEY"] = secrets.token_hex(32) if ephemeral else local_secret(instance)
 
+    init_security(flask_app)
     db.init_app(flask_app)
     login_manager.init_app(flask_app)
 
@@ -99,15 +118,15 @@ def create_app(test_config: dict | None = None) -> Flask:
     with flask_app.app_context():
         db.create_all()
         if not flask_app.config.get("SKIP_DEFAULT_SEED"):
-            seed_default_users()
+            generated = seed_default_users()
+            if config["DEMO"]:
+                flask_app.extensions["demo_accounts"] = generated
 
     return flask_app
 
 
-app = create_app()
-
-
 if __name__ == "__main__":
+    app = create_app()
     debug_enabled = os.environ.get("FLASK_DEBUG", "0") == "1"
     port = int(os.environ.get("PORT", "5000"))
     app.run(host="127.0.0.1", port=port, debug=debug_enabled, use_reloader=False)

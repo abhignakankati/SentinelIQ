@@ -43,6 +43,7 @@
       {% endwith %}
 
       <form method="post" action="{{ request.full_path if request.args.get('next') else url_for('auth.login') }}" class="space-y">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div>
           <label class="label" for="username">Username</label>
           <input class="input" id="username" name="username" type="text" required autocomplete="username" value="{{ username or '' }}" placeholder="Enter username" />
@@ -56,6 +57,14 @@
           <span>Sign in</span>
         </button>
       </form>
+      {% if demo_accounts %}
+        <aside class="info-banner">
+          <strong>Demo accounts</strong>
+          {% for username, password in demo_accounts.items() %}
+            <p>{{ username }} / <code>{{ password }}</code></p>
+          {% endfor %}
+        </aside>
+      {% endif %}
 
     </div>
   </div>

@@ -76,6 +76,12 @@ window.SentinelIQ = (function () {
   }
 
   async function apiFetch(url, options = {}) {
+    const method = (options.method || "GET").toUpperCase();
+    if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+      const headers = new Headers(options.headers);
+      headers.set("X-CSRFToken", document.querySelector('meta[name="csrf-token"]').content);
+      options = { ...options, headers, mode: "same-origin" };
+    }
     const resp = await fetch(url, options);
     const isJson = (resp.headers.get("content-type") || "").includes("application/json");
     const body = isJson ? await resp.json() : await resp.text();

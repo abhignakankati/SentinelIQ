@@ -38,7 +38,12 @@ def client(monkeypatch):
         abort(code)
 
     c = app.test_client()
-    assert c.post("/login", data={"username": "analyst", "password": password}).status_code == 302
+    login = c.get("/login")
+    token = re.search(r'name="csrf_token" value="([^"]+)"', login.text)[1]
+    data = {"username": "analyst", "password": password, "csrf_token": token}
+    assert c.post("/login", data=data).status_code == 302
+    page = c.get("/")
+    c.environ_base["HTTP_X_CSRFTOKEN"] = re.search(r'name="csrf-token" content="([^"]+)"', page.text)[1]
     with app.app_context():
         for i, source in enumerate(("csv", "simulation"), 1):
             upload = Upload(filename=source, source_type=source)
