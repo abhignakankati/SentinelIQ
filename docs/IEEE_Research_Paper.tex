@@ -1,234 +1,76 @@
 \documentclass[conference]{IEEEtran}
-\IEEEoverridecommandlockouts
-\usepackage{cite}
-\usepackage{amsmath,amssymb,amsfonts}
-\usepackage{algorithmic}
+
 \usepackage{graphicx}
-\usepackage{textcomp}
-\usepackage{xcolor}
-\usepackage{booktabs}
-\usepackage{url}
-\usepackage{microtype}
 
-\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
-    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\title{SentinelIQ: Validation and Rare-Class Recall in Network Intrusion Classification}
 
-\begin{document}
+\begin{document}\maketitle
 
-\title{Intelligent Cyber Threat Detection and Classification Using Balanced Random Forest Ensemble on Network Telemetry}
-
-\author{\IEEEauthorblockN{[Author withheld]}
-\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
-\textit{Autonomous Cyber Defense Systems Group}\\
-Email: [withheld]}
-}
-
-\maketitle
-
-\begin{abstract}
-With the exponential proliferation of interconnected cyber-physical architectures and sophisticated zero-day intrusion vectors, traditional signature-based Network Intrusion Detection Systems (NIDS) exhibit acute vulnerabilities against polymorphic anomalies and evasive attack variants. This paper proposes an end-to-end intelligent cyber threat detection framework utilizing a cost-sensitive Balanced Random Forest (BRF) ensemble trained on high-dimensional network telemetry. Utilizing the comprehensive NSL-KDD benchmark dataset comprising 148,517 network connection records, we design a multi-stage feature engineering pipeline that transforms 41 multi-modal network attributes through categorical one-hot expansion and numerical alignment into a 122-dimensional feature space. To mitigate extreme empirical class imbalance---where minority classes such as User-to-Root (U2R) represent less than 0.05\% of training samples---we formulate an inversely proportional cost-sensitive class-weighting heuristic. Evaluated against the rigorous KDDTest+ benchmark containing 22,544 records with novel attack payloads, our ensemble demonstrates a weighted classification precision of 80.26\%, an overall accuracy of 74.23\%, and achieves 96.13\% precision in identifying Denial of Service (DoS) attacks and 97.20\% recall on normal operational traffic. Furthermore, we encapsulate the optimized predictive model into a lightweight, real-time Security Operations Center (SOC) telemetry dashboard developed via Flask. We conduct rigorous feature importance attribution using Gini impurity decrease, revealing that flow-duration byte volumetric characteristics (\texttt{src\_bytes}, \texttt{dst\_bytes}) and destination host connection density constitute the primary discriminators of malicious intent.
-\end{abstract}
-
-\begin{IEEEkeywords}
-Cyber Threat Detection, Network Intrusion Detection System (NIDS), Balanced Random Forest, NSL-KDD, Machine Learning, Anomaly Detection, Feature Engineering, Threat Intelligence.
-\end{IEEEkeywords}
+\begin{abstract}We evaluated supervised classifiers for analyst triage on NSL-KDD. The validation procedure selected XGBoost (balanced sample weights). On KDDTest+ it achieved 77.83\% accuracy and 0.5925 macro F1, compared with 74.23\% and 0.5058 for a historical Random Forest. Recall remained low for R2L (10.33\%) and U2R (22.39\%).\end{abstract}
 
 \section{Introduction}
-The modern digital ecosystem is subjected to unprecedented escalation in the volume, velocity, and sophistication of cyber threats. Modern Advanced Persistent Threats (APTs), distributed denial-of-service (DDoS) campaigns, automated port reconnaissance, and privilege escalation exploits inflict catastrophic financial, operational, and infrastructural damage globally. Conventional perimeter security paradigms predominantly depend on rule-based and signature-matching Intrusion Detection Systems (e.g., Snort, Suricata). While signature-based mechanisms exhibit deterministic efficacy against previously cataloged exploits with near-zero false positive rates, they categorically fail when confronted with zero-day attacks, obfuscated payloads, or polymorphic malicious behavioral patterns~\cite{ring2019survey}.
 
-To overcome these intrinsic limitations, machine learning-driven anomaly detection has emerged as the paradigm of choice for modern Network Intrusion Detection Systems (NIDS). By learning high-dimensional behavioral representations of legitimate versus adversarial network flows, machine learning models can generalize across unseen traffic distributions. However, deploying machine learning in production security operations introduces formidable challenges:
-\begin{enumerate}
-    \item \textbf{Severe Class Imbalance:} In operational networks, benign traffic constitutes over 98\% of total packet volume. Critical security breaches such as User-to-Root (U2R) and Remote-to-Local (R2L) infiltrations occur sparsely, causing naive classification algorithms to bias heavily toward majority classes, generating unacceptable false negative rates~\cite{moustafa2015unsw}.
-    \item \textbf{High Dimensionality and Multimodality:} Raw packet inspection yields heterogeneous metadata involving symbolic protocol markers, statistical connection counts, and temporal error rates, demanding robust pre-processing without information degradation.
-    \item \textbf{Operational Inference Latency:} Cyber threat mitigation requires sub-second detection latency to trigger automated firewall rules, isolate compromised endpoints, and prevent lateral adversary movement.
-\end{enumerate}
+An analyst reviewing an automated queue depends on which attacks reach it. On an imbalanced dataset, a high overall score can coexist with many missed attacks. We ask how a decision rule chosen on a stratified validation split transfers to the distinct NSL-KDD test population [1]. We compare weighting and synthetic oversampling [2] and examine a separate anomaly signal [3].
 
-In this research, we engineer and evaluate an intelligent machine learning-based cyber threat detection and classification framework. Our primary contributions are summarized as follows:
-\begin{itemize}
-    \item We formulate a systematic feature extraction and encoding workflow on the NSL-KDD dataset, expanding 41 raw network features across 125,973 training instances into an engineered 122-dimensional input matrix.
-    \item We design and train a 200-estimator Balanced Random Forest classifier incorporating inverse class frequency weighting to penalize minority misclassification across five taxonomy classes: Normal, DoS, Probe, R2L, and U2R.
-    \item We perform empirical validation on the difficult KDDTest+ dataset, providing deep mathematical analysis of the confusion matrix, ROC behavior, and the impact of unseen zero-day attacks present exclusively in the test partition.
-    \item We identify and rank the top 15 discriminative features governing network intrusion using Mean Decrease in Impurity (MDI).
-    \item We demonstrate practical operability by integrating the serialized inference engine into a responsive, full-stack Security Operations Center (SOC) web portal.
-\end{itemize}
+\section{Experimental design}
 
-\section{Related Work}
-Anderson et al.~\cite{anderson1980threat} established the foundational taxonomy of computer security threat monitoring, introducing anomaly detection based on statistical deviation from established user behavior profiles. The release of the DARPA 1998 and KDD Cup 1999 benchmarks catalyzed extensive research in supervised classification. However, Tavallaee et al.~\cite{tavallaee2009detailed} identified profound methodological deficiencies in KDD Cup 99, notably redundant records (over 78\% duplicates in the training set and 75\% in the test set) which artificially inflated classification accuracy and prevented classifiers from learning rare attack signatures. To resolve this, Tavallaee et al. proposed the NSL-KDD dataset, which eliminated duplicate flows and curated difficulty levels for comprehensive benchmarking.
+We mapped NSL-KDD labels to Normal, denial of service (DoS), Probe, remote-to-local (R2L) and user-to-root (U2R). A stratified split of KDDTrain+ with seed 42 provided 100,778 fitting records and 25,195 validation records. KDDTest+ supplied 22,544 evaluation records. Its labels played no role in fitting, selection or calibration.
 
-Subsequent investigations explored diverse classification algorithms on NSL-KDD:
-\begin{itemize}
-    \item \textbf{Support Vector Machines (SVM):} Mukkamala et al.~\cite{mukkamala2002intrusion} demonstrated high margin separation using Radial Basis Function (RBF) kernels; however, kernel computation incurs quadratic time complexity $\mathcal{O}(N^2)$, rendering pure SVM impractical for line-rate packet analysis on massive datasets.
-    \item \textbf{Deep Neural Networks (DNN):} Shone et al.~\cite{shone2018deep} implemented non-symmetric deep autoencoders for unsupervised feature extraction, achieving high detection rates on DoS and Probe attacks, but requiring extensive GPU compute budgets and suffering from uninterpretable ``black-box'' decision surfaces.
-    \item \textbf{Ensemble Decision Trees:} Breiman~\cite{breiman2001random} established Random Forests as resilient bagging ensembles that resist overfitting through double randomization. Aburomman and Reaz~\cite{aburomman2017survey} demonstrated that ensemble voting configurations consistently outperform isolated weak learners in intrusion detection scenarios.
-\end{itemize}
+Each candidate learned categorical encodings on the fitting split. Unknown categories map to zeros within their encoded group. Logistic regression also scales numeric fields. We compared class or sample weighting with SMOTE applied only to transformed fitting rows. Synthetic rows can contain fractional categorical indicators, a limitation of this approach.
 
-\section{Dataset and Feature Engineering}
+We selected the candidate with the highest validation macro F1, giving each class equal weight. A validation search evaluated class multipliers under a false positive rate ceiling of 12.00\%. The decision uses the largest adjusted score. Confidence reports the original probability of that class.
 
-\subsection{NSL-KDD Benchmark Characteristics}
-The NSL-KDD benchmark resolves the severe statistical distortions of legacy intrusion datasets. The dataset structure employed in this study comprises:
-\begin{itemize}
-    \item \textbf{KDDTrain+:} 125,973 labeled network connection vectors.
-    \item \textbf{KDDTest+:} 22,544 test instances, intentionally enriched with 17 novel attack types not present in the training corpus (e.g., \texttt{mscan}, \texttt{saint}, \texttt{apache2}, \texttt{httptunnel}, \texttt{mailbomb}) to evaluate zero-day attack generalization.
-\end{itemize}
+\begin{center}\resizebox{\linewidth}{!}{\begin{tabular}{lr}
+Candidate before tuning & Validation macro F1 \\
+Logistic Regression (class\_weight=balanced) & 0.6984 \\
+Logistic Regression + SMOTE & 0.7547 \\
+Random Forest (200 trees, class\_weight=balanced) & 0.9677 \\
+Random Forest (200 trees) + SMOTE & 0.9659 \\
+XGBoost (balanced sample weights) & 0.9798 \\
+XGBoost + SMOTE & 0.9697 \\
+\end{tabular}}\end{center}
 
-Each connection record encapsulates 41 operational features categorized into:
-\begin{enumerate}
-    \item \textit{Basic Features (1--9):} Protocol type, service port, duration, transmission volume (\texttt{src\_bytes}, \texttt{dst\_bytes}), connection status flags.
-    \item \textit{Content Features (10--22):} Domain-specific indicators such as failed login attempts, root shell access, hot file accesses, and privileged command executions.
-    \item \textit{Time-based Traffic Features (23--31):} Statistical properties computed over a 2-second sliding window, including connection counts and rejection rates.
-    \item \textit{Host-based Traffic Features (32--41):} Historical properties across the preceding 100 connections targeting identical destination hosts.
-\end{enumerate}
+\section{Results and error analysis}
 
-\begin{table}[htbp]
-\caption{Cyber Attack Taxonomy and Class Distribution}
-\begin{center}
-\begin{tabular}{llrr}
-\toprule
-\textbf{Class} & \textbf{Attack Category Description} & \textbf{Train ($N_{tr}$)} & \textbf{Test ($N_{te}$)} \\
-\midrule
-DoS & Denial of Service (\texttt{neptune, smurf, etc.}) & 45,927 & 7,458 \\
-Normal & Legitimate operational network traffic & 67,343 & 9,711 \\
-Probe & Port scanning and surveillance (\texttt{nmap, satan}) & 11,656 & 2,421 \\
-R2L & Remote-to-Local exploit (\texttt{guess\_passwd}) & 995 & 2,887 \\
-U2R & User-to-Root privilege escalation (\texttt{buffer\_overflow}) & 52 & 67 \\
-\midrule
-\textbf{Total} & Full Benchmark Corpus & \textbf{125,973} & \textbf{22,544} \\
-\bottomrule
-\end{tabular}
-\end{center}
-\label{tab:taxonomy}
-\end{table}
+\begin{center}\resizebox{\linewidth}{!}{\begin{tabular}{lrrrrr}
+Model & Accuracy & Macro F1 & Normal FPR & R2L recall & U2R recall \\
+Historical Random Forest & 74.23\% & 0.5058 & 2.80\% & 2.25\% & 8.96\% \\
+XGBoost (balanced sample weights) & 77.83\% & 0.5925 & 2.75\% & 10.33\% & 22.39\% \\
+\end{tabular}}\end{center}
 
-\begin{figure}[htbp]
-\centerline{\includegraphics[width=\columnwidth]{figures/class_distribution.png}}
-\caption{Class distribution comparison across training and test partitions (logarithmic scale), emphasizing extreme minority representation in R2L and U2R.}
-\label{fig:class_dist}
-\end{figure}
+The historical Random Forest comes from a separate run. Its scores provide context rather than a controlled estimate of the effect of changing classifiers. Normal FPR is the fraction of true Normal records assigned an attack class. For the selected classifier this was 267 of 9,711 records.
 
-\subsection{Feature Space Transformation}
-Let raw feature space $\mathcal{X} = \{x^{(1)}, x^{(2)}, \dots, x^{(D)}\}$ where $D = 41$. We partition $\mathcal{X}$ into 3 categorical features $\mathcal{X}_{cat} = \{\text{protocol\_type}, \text{service}, \text{flag}\}$ and 38 continuous numerical features $\mathcal{X}_{num}$.
+For XGBoost (balanced sample weights), macro F1 went from 0.9798 before calibration to 0.9804 at the deployed settings on validation. On KDDTest+ the corresponding scores were 0.6052 and 0.5925. The validation gain did not carry over to the test split.
 
-Nominal features are transformed via One-Hot Encoding:
-\begin{equation}
-\mathbf{e}(x_j) = [\mathbb{I}(x_j = c_1), \mathbb{I}(x_j = c_2), \dots, \mathbb{I}(x_j = c_{K_j})]^T
-\end{equation}
-Where $K_j$ represents the unique cardinality of categorical variable $j$. In our pipeline:
-\texttt{protocol\_type} ($K_1 = 3$), \texttt{service} ($K_2 = 70$), and \texttt{flag} ($K_3 = 11$). This expands the categorical subspace to 84 binary features. Concatenation with the 38 numerical features yields a 122-dimensional feature vector $\mathbf{z} \in \mathbb{R}^{122}$:
-\begin{equation}
-\mathbf{z} = \mathbf{x}_{num} \oplus \mathbf{e}(\mathbf{x}_{cat})
-\end{equation}
+\begin{center}\resizebox{\linewidth}{!}{\begin{tabular}{lrrrr}
+Class & Precision & Recall & F1 & Support \\
+DoS & 96.49\% & 81.13\% & 0.8814 & 7,460 \\
+Normal & 68.53\% & 97.25\% & 0.8041 & 9,711 \\
+Probe & 80.15\% & 71.71\% & 0.7569 & 2,421 \\
+R2L & 98.35\% & 10.33\% & 0.1870 & 2,885 \\
+U2R & 65.22\% & 22.39\% & 0.3333 & 67 \\
+\end{tabular}}\end{center}
 
-\section{System Methodology and Model Architecture}
+\begin{figure}[ht]\includegraphics[width=\linewidth]{figures/confusion_matrix.png}\caption{Actual classes by row and predictions by column on KDDTest+}\end{figure}
 
-\subsection{Balanced Random Forest Ensemble Formulation}
-A Random Forest ensemble constructs a set of $B$ decorrelated decision trees $\{T_b\}_{b=1}^B$. For an input vector $\mathbf{z}$, each tree casts a unit vote for class $k \in \{0, 1, 2, 3, 4\}$, and the final ensemble prediction $\hat{y}$ is determined via majority soft-voting across aggregate posterior probabilities:
-\begin{equation}
-\hat{y} = \arg\max_{k} \frac{1}{B} \sum_{b=1}^B P_b(y = k \mid \mathbf{z})
-\end{equation}
+The classifier correctly identified 298 of 2,885 R2L records and 15 of 67 U2R records. It labelled 2,568 R2L and 48 U2R records as Normal. An analyst cannot safely dismiss these attacks on the strength of a Normal prediction.
 
-To counter the severe class imbalance where the majority class ($N_{Normal} = 67,343$) outnumbers the critical minority class ($N_{U2R} = 52$) by a ratio exceeding $1295:1$, we integrate cost-sensitive weighting. At each split node of every tree, the Gini impurity function is adjusted via inverse class frequency weights:
-\begin{equation}
-w_k = \frac{N}{K \cdot N_k}
-\end{equation}
-where $N$ is total sample count, $K = 5$ is the number of classes, and $N_k$ is the sample count of class $k$. The weighted Gini impurity $I_G(S)$ for sample subset $S$ is expressed as:
-\begin{equation}
-I_G(S) = 1 - \sum_{k=1}^K \left( \frac{\sum_{i \in S: y_i = k} w_k}{\sum_{i \in S} w_{y_i}} \right)^2
-\end{equation}
+A separate Isolation Forest fitted on Normal training records uses the fifth percentile of Normal validation scores as its cutoff. It flagged 6.58\% of Normal records and 64.06\% of attacks on KDDTest+. The signals can overlap, so adding these rates to the classifier rates would double count records.
 
-\begin{figure}[htbp]
-\centerline{\includegraphics[width=\columnwidth]{figures/system_architecture.png}}
-\caption{End-to-end cyber threat detection architectural pipeline from network packet ingestion to Flask SOC dashboard visualization.}
-\label{fig:architecture}
-\end{figure}
+\section{Threats to validity}
 
-\begin{table}[htbp]
-\caption{Hyperparameter Configuration}
-\begin{center}
-\begin{tabular}{lll}
-\toprule
-\textbf{Parameter} & \textbf{Value} & \textbf{Technical Justification} \\
-\midrule
-Estimators ($B$) & 200 & Ensures stable convergence of out-of-bag error \\
-Criterion & Gini & Efficient non-linear classification boundary \\
-Max Features & $\sqrt{122} \approx 11$ & Decorrelates constituent ensemble decision trees \\
-Class Weight & Balanced & Penalizes minority under-representation \\
-Random Seed & 42 & Ensures strict experimental reproducibility \\
-Parallel Jobs & -1 & Utilizes all available multi-core host threads \\
-\bottomrule
-\end{tabular}
-\end{center}
-\label{tab:hyperparams}
-\end{table}
+The U2R share changes from 0.04\% in KDDTrain+ to 0.30\% in KDDTest+. Sparse examples make recall sensitive to individual decisions. A single split provides no estimate of variability across random seeds. The benchmark also predates contemporary network workloads.
 
-\section{Experimental Results and Evaluation}
+\section{Conclusion}
 
-\subsection{Quantitative Performance Matrix}
-Evaluation on the 22,544 test vectors of KDDTest+ provides rigorous real-world validation against both known and previously unseen cyber attacks.
+Overall accuracy obscures the concentration of missed attacks in the Normal column. Future work should measure combined alert coverage and review volume on an independent contemporary dataset, with decision rules fixed before evaluation.
 
-\begin{table}[htbp]
-\caption{Multi-Class Performance Matrix on KDDTest+}
-\begin{center}
-\begin{tabular}{lrrrr}
-\toprule
-\textbf{Class} & \textbf{Precision (\%)} & \textbf{Recall (\%)} & \textbf{$F_1$-Score (\%)} & \textbf{Support} \\
-\midrule
-DoS & \textbf{96.13} & 76.91 & 85.45 & 7,458 \\
-Normal & 64.18 & \textbf{97.20} & 77.31 & 9,711 \\
-Probe & 83.31 & 61.46 & 70.74 & 2,421 \\
-R2L & 91.55 & 2.25 & 4.39 & 2,887 \\
-U2R & 46.15 & 8.96 & 15.00 & 67 \\
-\midrule
-\textbf{Macro Avg} & \textbf{76.27} & \textbf{49.36} & \textbf{50.58} & 22,544 \\
-\textbf{Weighted Avg} & \textbf{80.26} & \textbf{74.23} & \textbf{69.78} & 22,544 \\
-\textbf{Accuracy} & \multicolumn{4}{c}{\textbf{74.23\%} (16,734 / 22,544)} \\
-\bottomrule
-\end{tabular}
-\end{center}
-\label{tab:metrics}
-\end{table}
+\section{References}
 
-\begin{figure}[htbp]
-\centerline{\includegraphics[width=\columnwidth]{figures/performance_metrics.png}}
-\caption{Class-wise comparison of Precision, Recall, and F1-Score across the five network traffic categories.}
-\label{fig:perf_metrics}
-\end{figure}
+[1] M. Tavallaee, E. Bagheri, W. Lu and A. A. Ghorbani, "A detailed analysis of the KDD CUP 99 data set," IEEE CISDA, 2009.
 
-\begin{figure}[htbp]
-\centerline{\includegraphics[width=0.85\columnwidth]{figures/confusion_matrix.png}}
-\caption{Multi-class confusion matrix on the KDDTest+ evaluation partition.}
-\label{fig:cm}
-\end{figure}
+[2] N. V. Chawla, K. W. Bowyer, L. O. Hall and W. P. Kegelmeyer, "SMOTE: Synthetic Minority Over-sampling Technique," Journal of Artificial Intelligence Research, vol. 16, pp. 321-357, 2002.
 
-\begin{figure}[htbp]
-\centerline{\includegraphics[width=\columnwidth]{figures/feature_importance.png}}
-\caption{Top 15 most discriminative features determined by the Balanced Random Forest model via Mean Decrease in Impurity (MDI).}
-\label{fig:feat_imp}
-\end{figure}
-
-\subsection{Discussion and Threat Analysis}
-As depicted in Fig.~\ref{fig:cm} and Table~\ref{tab:metrics}:
-\begin{itemize}
-    \item \textbf{DoS Efficacy:} The model correctly classified 5,736 DoS samples with 96.13\% precision. Denial of Service attacks typically exhibit identifiable burst transmission signatures in \texttt{src\_bytes}, \texttt{count}, and \texttt{srv\_serror\_rate}.
-    \item \textbf{Normal Preservation:} 97.20\% of benign traffic was successfully recognized, preventing alert fatigue and disruption to legitimate users.
-    \item \textbf{Zero-Day Generalization in R2L:} The low recall in R2L (2.25\%) highlights a fundamental vulnerability of supervised learning against entirely novel attack types in KDDTest+ (e.g., \texttt{snmpgetattack}, \texttt{httptunnel}) that mimic regular application behavior.
-    \item \textbf{Feature Attribution:} Fig.~\ref{fig:feat_imp} proves that volumetric indicators (\texttt{src\_bytes}, \texttt{dst\_bytes}) together account for over 29.6\% of total predictive power.
-\end{itemize}
-
-\section{Conclusion and Future Work}
-This paper presented an intelligent cyber threat detection system using an optimized Balanced Random Forest classifier on the NSL-KDD benchmark. The framework achieves 80.26\% weighted precision and 74.23\% accuracy on test data containing zero-day attacks. The model demonstrates high robustness on volumetric attacks and benign preservation. Future work will investigate hybrid deep architectures (CNN-LSTM) and Generative Adversarial Networks (CTGAN) to enhance zero-day R2L and U2R detection capabilities.
-
-\bibliographystyle{IEEEtran}
-\begin{thebibliography}{00}
-\bibitem{ring2019survey} M. Ring, S. Wunderlich, D. Scheuring, D. Landes, and A. Hotho, ``A survey of network-based intrusion detection data sets,'' \textit{Computers \& Security}, vol. 86, pp. 147--167, 2019.
-\bibitem{moustafa2015unsw} N. Moustafa and J. Slay, ``UNSW-NB15: a comprehensive data set for network intrusion detection systems,'' in \textit{Proc. IEEE MilCIS}, 2015, pp. 1--6.
-\bibitem{anderson1980threat} J. P. Anderson, ``Computer security threat monitoring and surveillance,'' \textit{James P. Anderson Co., Fort Washington, PA, Tech. Rep.}, 1980.
-\bibitem{tavallaee2009detailed} M. Tavallaee, E. Bagheri, W. Lu, and A. A. Ghorbani, ``A detailed analysis of the KDD CUP 99 data set,'' in \textit{Proc. IEEE CISDA}, 2009, pp. 1--6.
-\bibitem{mukkamala2002intrusion} S. Mukkamala, G. Janoski, and A. Sung, ``Intrusion detection using support vector machines,'' in \textit{Proc. IEEE IJCNN}, vol. 3, 2002, pp. 1702--1707.
-\bibitem{shone2018deep} N. Shone, T. N. Ngoc, V. D. Phai, and Q. Shi, ``A deep learning approach to network intrusion detection,'' \textit{IEEE Trans. Emerging Topics Comput. Intell.}, vol. 2, no. 1, pp. 41--50, 2018.
-\bibitem{breiman2001random} L. Breiman, ``Random forests,'' \textit{Machine Learning}, vol. 45, no. 1, pp. 5--32, 2001.
-\bibitem{aburomman2017survey} A. A. Aburomman and M. B. I. Reaz, ``A survey of intrusion detection systems based on ensemble and hybrid classifiers,'' \textit{Computers \& Security}, vol. 65, pp. 135--152, 2017.
-\bibitem{sarker2021cyberlearning} I. H. Sarker, ``Cyberlearning: Deep learning for cybersecurity data science and intelligent cyber defense,'' \textit{Machine Learning and Knowledge Extraction}, vol. 3, no. 3, pp. 696--710, 2021.
-\bibitem{kumar2022intelligent} V. Kumar, ``Intelligent network intrusion detection systems: A review of machine learning approaches,'' \textit{IEEE Access}, vol. 10, pp. 12015--12034, 2022.
-\end{thebibliography}
+[3] F. T. Liu, K. M. Ting and Z.-H. Zhou, "Isolation Forest," IEEE ICDM, pp. 413-422, 2008.
 
 \end{document}

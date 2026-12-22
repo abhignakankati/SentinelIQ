@@ -1,0 +1,37 @@
+SentinelIQ project report
+
+SentinelIQ helps analysts review saved network connection records. It assigns a class, highlights unusual records and keeps a history of review decisions. The selected classifier is {{ m.selected_model_name }}. Its accuracy on KDDTest+ is {{ test.accuracy|pct }}, but it misses many remote-to-local and user-to-root attacks.
+
+## From a connection to an alert
+
+!system_architecture Processing stages from input validation to analyst review
+
+Flask accepts a CSV batch or a single manual entry. The fitted pipeline transforms {{ inputs }} fields into {{ encoded }} features. An independent Isolation Forest checks whether the record resembles the Normal training population. An attack prediction or an unusual Normal record can enter the review queue. Risk helps prioritize review. It does not measure the probability of compromise.
+
+SQLite stores analysis results and analyst actions. The Overview and Alerts pages exclude simulations by default. Enable Include simulation to inspect replay data. Review a record's class probabilities, feature contributions and status history before entering a note or exporting results.
+
+## Data and model selection
+
+{% include "method.j2" %}
+
+!class_distribution Class support on a logarithmic scale
+
+@selection
+
+## Evaluation
+
+{% include "results.j2" %}
+
+!performance_metrics Precision, recall and F1 on KDDTest+
+
+## Interpreting a decision
+
+!feature_importance Global importance from the selected fitted pipeline
+
+The global ranking describes how the fitted model uses features across records. An individual explanation can differ. If tree SHAP is unavailable the service can approximate contributions using global importance. The interface does not currently identify that fallback. Verify suspect records using independent evidence.
+
+## Reproducing the report
+
+Follow README.md to install dependencies, validate the raw splits and train. Run python generate_report_assets.py from the repository root. The generator compares the local bundle with models/metrics.json and reads models/baseline_metrics.json for the historical comparison. The saved evaluation timestamp is {{ m.generated_utc }}.
+
+NSL-KDD is a historical benchmark. Replay cannot establish current network detection rates, analyst workload or deployment latency. SentinelIQ performs neither live capture nor automatic blocking.

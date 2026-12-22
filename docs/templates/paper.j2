@@ -1,0 +1,33 @@
+SentinelIQ: Validation and Rare-Class Recall in Network Intrusion Classification
+
+We evaluated supervised classifiers for analyst triage on NSL-KDD. The validation procedure selected {{ m.selected_model_name }}. On KDDTest+ it achieved {{ test.accuracy|pct }} accuracy and {{ test.macro_f1|score }} macro F1, compared with {{ base.accuracy|pct }} and {{ base.macro_f1|score }} for a historical Random Forest. Recall remained low for R2L ({{ test.per_class.R2L.recall|pct }}) and U2R ({{ test.per_class.U2R.recall|pct }}).
+
+## Introduction
+
+An analyst reviewing an automated queue depends on which attacks reach it. On an imbalanced dataset, a high overall score can coexist with many missed attacks. We ask how a decision rule chosen on a stratified validation split transfers to the distinct NSL-KDD test population [1]. We compare weighting and synthetic oversampling [2] and examine a separate anomaly signal [3].
+
+## Experimental design
+
+{% include "method.j2" %}
+
+@selection
+
+## Results and error analysis
+
+{% include "results.j2" %}
+
+## Threats to validity
+
+The U2R share changes from {{ (m.train_counts.U2R / (m.split_info.subtrain_rows + m.split_info.validation_rows))|pct }} in KDDTrain+ to {{ (test.per_class.U2R.support / m.split_info.test_rows)|pct }} in KDDTest+. Sparse examples make recall sensitive to individual decisions. A single split provides no estimate of variability across random seeds. The benchmark also predates contemporary network workloads.
+
+## Conclusion
+
+Overall accuracy obscures the concentration of missed attacks in the Normal column. Future work should measure combined alert coverage and review volume on an independent contemporary dataset, with decision rules fixed before evaluation.
+
+## References
+
+[1] M. Tavallaee, E. Bagheri, W. Lu and A. A. Ghorbani, "A detailed analysis of the KDD CUP 99 data set," IEEE CISDA, 2009.
+
+[2] N. V. Chawla, K. W. Bowyer, L. O. Hall and W. P. Kegelmeyer, "SMOTE: Synthetic Minority Over-sampling Technique," Journal of Artificial Intelligence Research, vol. 16, pp. 321-357, 2002.
+
+[3] F. T. Liu, K. M. Ting and Z.-H. Zhou, "Isolation Forest," IEEE ICDM, pp. 413-422, 2008.

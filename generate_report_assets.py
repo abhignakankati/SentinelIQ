@@ -1,173 +1,212 @@
-import numpy as np
-import matplotlib.pyplot as plt
-import seaborn as sns
+"""Refresh the published benchmark from a trusted local training run."""
+from html import escape
+import json
+from pathlib import Path
+
 import joblib
-from sklearn.metrics import classification_report, confusion_matrix, ConfusionMatrixDisplay
-import os
-import shutil
+from jinja2 import Environment, FileSystemLoader, StrictUndefined
+import matplotlib
+import numpy as np
+import seaborn as sns
 
-os.makedirs("docs/figures", exist_ok=True)
-plt.style.use('seaborn-v0_8-whitegrid' if 'seaborn-v0_8-whitegrid' in plt.style.available else 'default')
+from ml.train import extract_feature_importance
 
-classes = ['DoS', 'Normal', 'Probe', 'R2L', 'U2R']
-train_counts = [45927, 67343, 11656, 995, 52]
-test_counts = [7458, 9711, 2421, 2887, 67]
+matplotlib.use("Agg")
+from matplotlib import pyplot as plt
 
-# 1. Class Distribution Figure
-fig, ax = plt.subplots(figsize=(8, 4.5), dpi=300)
-x = np.arange(len(classes))
-width = 0.35
+ROOT = Path(__file__).resolve().parent
+DOCS = ROOT / "docs"
+FIGURES = DOCS / "figures"
+MODELS = ROOT / "models"
 
-rects1 = ax.bar(x - width/2, train_counts, width, label='Training Set (KDDTrain+)', color='#1f77b4', edgecolor='black', alpha=0.85)
-rects2 = ax.bar(x + width/2, test_counts, width, label='Testing Set (KDDTest+)', color='#ff7f0e', edgecolor='black', alpha=0.85)
 
-ax.set_ylabel('Number of Instances (Log Scale)', fontsize=11, fontweight='bold')
-ax.set_yscale('log')
-ax.set_title('NSL-KDD Class Distribution (Train vs. Test)', fontsize=13, fontweight='bold', pad=12)
-ax.set_xticks(x)
-ax.set_xticklabels(classes, fontsize=11, fontweight='bold')
-ax.legend(frameon=True, fontsize=10)
-ax.grid(True, linestyle='--', alpha=0.5, which='both')
+def load_run():
+    metrics = json.loads((MODELS / "metrics.json").read_text(encoding="utf-8"))
+    baseline = json.loads((MODELS / "baseline_metrics.json").read_text(encoding="utf-8"))
+    bundle = joblib.load(MODELS / "sentineliq_bundle.joblib")
+    classes = metrics["classes"]
+    tuning = metrics["threshold_tuning"]
+    weights = [tuning["multipliers"][c] if tuning["applied"] else 1 for c in classes]
+    importance = extract_feature_importance(bundle["pipeline"])
+    if (bundle["selected_model_id"] != metrics["selected_model_id"]
+            or list(bundle["label_encoder"].classes_) != classes
+            or not np.allclose(weights, bundle["class_multipliers"])
+            or bundle["anomaly_threshold"] != metrics["isolation_forest"]["anomaly_threshold"]
+            or importance != metrics["feature_importance"]):
+        raise ValueError("Model and metrics mismatch. Run python train_model.py.")
+    return metrics, baseline, bundle, importance
 
-for rect in rects1:
-    height = rect.get_height()
-    ax.annotate(f'{height}',
-                xy=(rect.get_x() + rect.get_width() / 2, height),
-                xytext=(0, 3), textcoords="offset points",
-                ha='center', va='bottom', fontsize=8, rotation=25)
 
-for rect in rects2:
-    height = rect.get_height()
-    ax.annotate(f'{height}',
-                xy=(rect.get_x() + rect.get_width() / 2, height),
-                xytext=(0, 3), textcoords="offset points",
-                ha='center', va='bottom', fontsize=8, rotation=25)
+def tables(m, baseline):
+    test = m["selected_test_metrics"]
 
-plt.tight_layout()
-plt.savefig("docs/figures/class_distribution.png", dpi=300)
-plt.close()
-print("Generated class_distribution.png")
+    def scores(name, result):
+        recall = result["per_class"]
+        return [name, f"{result['accuracy']:.2%}", f"{result['macro_f1']:.4f}",
+                f"{1 - recall['Normal']['recall']:.2%}", f"{recall['R2L']['recall']:.2%}",
+                f"{recall['U2R']['recall']:.2%}"]
 
-# 2. Model Evaluation & Metrics
-X_test = np.load("dataset/processed/X_test.npy")
-y_test = np.load("dataset/processed/y_test.npy")
-model = joblib.load("dataset/processed/random_forest_model.pkl")
-y_pred = model.predict(X_test)
+    return {
+        "summary": [["Model", "Accuracy", "Macro F1", "Normal FPR", "R2L recall", "U2R recall"],
+                    scores("Historical Random Forest", baseline),
+                    scores(m["selected_model_name"], test)],
+        "classes": [["Class", "Precision", "Recall", "F1", "Support"]] + [
+            [c, f"{r['precision']:.2%}", f"{r['recall']:.2%}", f"{r['f1']:.4f}", f"{r['support']:,}"]
+            for c, r in test["per_class"].items()],
+        "selection": [["Candidate before tuning", "Validation macro F1"]] + [
+            [e["name"], f"{e['validation']['macro_f1']:.4f}"] for e in m["experiments"]],
+    }
 
-precisions = [0.9613, 0.6418, 0.8331, 0.9155, 0.4615]
-recalls = [0.7691, 0.9720, 0.6146, 0.0225, 0.0896]
-f1s = [0.8545, 0.7731, 0.7074, 0.0439, 0.1500]
 
-fig, ax = plt.subplots(figsize=(9, 4.8), dpi=300)
-x = np.arange(len(classes))
-width = 0.25
+def figures(m, importance):
+    FIGURES.mkdir(exist_ok=True, parents=True)
+    sns.set_theme(style="whitegrid", palette=["#1857a4", "#008377", "#bd5717"])
+    names = m["classes"]
+    test = m["selected_test_metrics"]
 
-r1 = ax.bar(x - width, [p * 100 for p in precisions], width, label='Precision (%)', color='#2ca02c', alpha=0.85, edgecolor='black')
-r2 = ax.bar(x, [r * 100 for r in recalls], width, label='Recall (%)', color='#1f77b4', alpha=0.85, edgecolor='black')
-r3 = ax.bar(x + width, [f * 100 for f in f1s], width, label='F1-Score (%)', color='#d62728', alpha=0.85, edgecolor='black')
+    def save(name, title):
+        plt.title(title, loc="left", pad=18, weight="bold")
+        plt.tight_layout()
+        plt.savefig(FIGURES / f"{name}.png", dpi=160, bbox_inches="tight")
+        plt.close()
 
-ax.set_ylabel('Percentage (%)', fontsize=11, fontweight='bold')
-ax.set_title('Evaluation Metrics by Attack Category (Random Forest)', fontsize=13, fontweight='bold', pad=12)
-ax.set_xticks(x)
-ax.set_xticklabels(classes, fontsize=11, fontweight='bold')
-ax.set_ylim(0, 115)
-ax.legend(frameon=True, fontsize=10, loc='upper right')
-ax.grid(True, linestyle='--', alpha=0.5, axis='y')
+    def grouped(series):
+        _, ax = plt.subplots(figsize=(9, 4.5))
+        width = 0.8 / len(series)
+        for i, (label, values) in enumerate(series.items()):
+            ax.bar(np.arange(len(names)) - .4 + (i + .5) * width, values, width, label=label)
+        ax.set_xticks(range(len(names)), names)
+        ax.legend(loc="upper left", bbox_to_anchor=(1, 1))
+        return ax
 
-for rects in [r1, r2, r3]:
-    for rect in rects:
-        h = rect.get_height()
-        ax.annotate(f'{h:.1f}%',
-                    xy=(rect.get_x() + rect.get_width() / 2, h),
-                    xytext=(0, 2), textcoords="offset points",
-                    ha='center', va='bottom', fontsize=7.5, rotation=30)
+    ax = grouped({"KDDTrain+": [m["train_counts"][c] for c in names],
+                  "KDDTest+": [m["test_counts"][c] for c in names]})
+    ax.set_yscale("log")
+    ax.set_ylabel("Records (log scale)")
+    save("class_distribution", "Class support by dataset")
 
-plt.tight_layout()
-plt.savefig("docs/figures/performance_metrics.png", dpi=300)
-plt.close()
-print("Generated performance_metrics.png")
+    grouped({key.title(): [test["per_class"][c][key] for c in names]
+             for key in ("precision", "recall", "f1")}).set_ylim(0, 1)
+    save("performance_metrics", "KDDTest+ performance by class")
 
-# 3. High-Res Confusion Matrix with heat colors and annotations
-cm = confusion_matrix(y_test, y_pred)
-fig, ax = plt.subplots(figsize=(6.5, 5.5), dpi=300)
-sns.heatmap(cm, annot=True, fmt='d', cmap='Blues', xticklabels=classes, yticklabels=classes,
-            cbar=True, ax=ax, linewidths=0.5, linecolor='gray', annot_kws={"size": 10, "weight": "bold"})
-ax.set_title('Random Forest Multi-Class Confusion Matrix', fontsize=12, fontweight='bold', pad=10)
-ax.set_xlabel('Predicted Class', fontsize=11, fontweight='bold')
-ax.set_ylabel('Actual Class', fontsize=11, fontweight='bold')
-plt.tight_layout()
-plt.savefig("docs/figures/confusion_matrix.png", dpi=300)
-plt.close()
-print("Generated confusion_matrix.png")
+    plt.figure(figsize=(7, 5))
+    sns.heatmap(np.asarray(test["confusion_matrix"]), annot=True, fmt="d", cmap="Blues",
+                xticklabels=names, yticklabels=names, cbar=False)
+    plt.xlabel("Predicted class")
+    plt.ylabel("Actual class")
+    save("confusion_matrix", "KDDTest+ record counts")
 
-# 4. Feature Importance Plot
-numeric_cols = [
-    "duration", "src_bytes", "dst_bytes", "land", "wrong_fragment", "urgent", "hot",
-    "num_failed_logins", "logged_in", "num_compromised", "root_shell", "su_attempted",
-    "num_root", "num_file_creations", "num_shells", "num_access_files", "num_outbound_cmds",
-    "is_host_login", "is_guest_login", "count", "srv_count", "serror_rate", "srv_serror_rate",
-    "rerror_rate", "srv_rerror_rate", "same_srv_rate", "diff_srv_rate", "srv_diff_host_rate",
-    "dst_host_count", "dst_host_srv_count", "dst_host_same_srv_rate", "dst_host_diff_srv_rate",
-    "dst_host_same_src_port_rate", "dst_host_srv_diff_host_rate", "dst_host_serror_rate",
-    "dst_host_srv_serror_rate", "dst_host_rerror_rate", "dst_host_srv_rerror_rate"
-]
-# For the 84 encoded features, name them by categorical feature
-feat_names = list(numeric_cols) + [f"cat_enc_{i}" for i in range(122 - len(numeric_cols))]
+    top = importance[:12][::-1]
+    plt.figure(figsize=(8, 5))
+    plt.barh([f["feature"] for f in top], [f["importance"] for f in top])
+    save("feature_importance", "Global importance of encoded features")
 
-importances = model.feature_importances_
-top_indices = np.argsort(importances)[::-1][:15]
-top_names = [feat_names[i] for i in top_indices]
-top_vals = [importances[i] * 100 for i in top_indices]
+    _, ax = plt.subplots(figsize=(10, 3.5))
+    ax.axis("off")
+    for x, label in zip((.15, .5, .85), ("CSV or manual input\nSchema validation",
+                                        "Model pipeline\nClass and anomaly",
+                                        "Risk and alerts\nSQLite history")):
+        ax.text(x, .72, label, ha="center", va="center", color="white",
+                bbox=dict(boxstyle="round,pad=.8", fc="#17466c", ec="none"))
+    for x in (.15, .5):
+        ax.annotate("", (x + .216, .72), (x + .135, .72), arrowprops=dict(arrowstyle="->", color="#17466c", lw=2))
+    ax.annotate("", (.85, .31), (.85, .54), arrowprops=dict(arrowstyle="->", color="#17466c", lw=2))
+    ax.text(.5, .18, "Flask and Jinja     /     Overview     /     Alert review and notes     /     CSV export",
+            ha="center", va="center", bbox=dict(boxstyle="round,pad=1", fc="#d3eee8", ec="none"))
+    save("system_architecture", "SentinelIQ processing flow")
 
-fig, ax = plt.subplots(figsize=(8, 5), dpi=300)
-y_pos = np.arange(len(top_names))
-ax.barh(y_pos, top_vals[::-1], color='#3b528b', edgecolor='black', alpha=0.85)
-ax.set_yticks(y_pos)
-ax.set_yticklabels(top_names[::-1], fontsize=10, fontweight='bold')
-ax.set_xlabel('Relative Importance (%)', fontsize=11, fontweight='bold')
-ax.set_title('Top 15 Most Discriminative Features in Random Forest Model', fontsize=12, fontweight='bold', pad=10)
-ax.grid(True, linestyle='--', alpha=0.5, axis='x')
 
-for i, v in enumerate(top_vals[::-1]):
-    ax.text(v + 0.1, i, f'{v:.2f}%', va='center', fontsize=8.5, fontweight='bold')
+def latex(text):
+    return "".join("\\" + c if c in "%_&#$" else c for c in text)
 
-plt.tight_layout()
-plt.savefig("docs/figures/feature_importance.png", dpi=300)
-plt.close()
-print("Generated feature_importance.png")
 
-# 5. System Architecture Flow Diagram
-fig, ax = plt.subplots(figsize=(10, 4.5), dpi=300)
-ax.axis('off')
+def table_block(rows, fmt):
+    if fmt == "md":
+        lines = [rows[0], ["---"] * len(rows[0]), *rows[1:]]
+        return "\n".join("| " + " | ".join(row) + " |" for row in lines)
+    if fmt == "tex":
+        body = "\n".join(" & ".join(map(latex, row)) + r" \\" for row in rows)
+        return (r"\begin{center}\resizebox{\linewidth}{!}{\begin{tabular}{l"
+                + "r" * (len(rows[0]) - 1) + "}\n" + body + "\n"
+                + r"\end{tabular}}\end{center}")
+    lines = []
+    for i, row in enumerate(rows):
+        tag = "td" if i else "th"
+        lines.append("<tr>" + "".join(f"<{tag}>{escape(c)}</{tag}>" for c in row) + "</tr>")
+    return '<div><table>' + "".join(lines) + "</table></div>"
 
-# Box properties
-box_style_data = dict(boxstyle="round,pad=0.5", fc="#e1f5fe", ec="#0288d1", lw=2)
-box_style_prep = dict(boxstyle="round,pad=0.5", fc="#fff3e0", ec="#f57c00", lw=2)
-box_style_model = dict(boxstyle="round,pad=0.5", fc="#e8f5e9", ec="#388e3c", lw=2)
-box_style_eval = dict(boxstyle="round,pad=0.5", fc="#f3e5f5", ec="#7b1fa2", lw=2)
-box_style_app = dict(boxstyle="round,pad=0.5", fc="#fce4ec", ec="#c2185b", lw=2)
 
-ax.text(0.1, 0.75, "Raw Network Traffic\nNSL-KDD Dataset\n(148,517 Records,\n41 Features)", ha="center", va="center", bbox=box_style_data, fontsize=9.5, fontweight='bold')
-ax.text(0.32, 0.75, "Feature Engineering\n& Preprocessing\n- One-Hot Encoding\n- Attack Mapping (5 Classes)\n- Feature Stacking (122 Dims)", ha="center", va="center", bbox=box_style_prep, fontsize=9.5, fontweight='bold')
-ax.text(0.55, 0.75, "Machine Learning Engine\nRandom Forest Ensemble\n- 200 Decision Trees\n- Balanced Class Weights\n- Parallel Gini Splitting", ha="center", va="center", bbox=box_style_model, fontsize=9.5, fontweight='bold')
-ax.text(0.78, 0.75, "Threat Classification\nMulti-Class Output:\nNormal, DoS, Probe,\nR2L, U2R", ha="center", va="center", bbox=box_style_eval, fontsize=9.5, fontweight='bold')
+HTML = """<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:auto;padding:4vw;max-width:52rem;font:17px/1.6 system-ui;color:#142d41}
+h1,h2{line-height:1.2;color:#124778}h2{margin-top:2em}
+img{width:100%}div{overflow:auto}table{width:100%;border-collapse:collapse;font-size:.92em}
+th,td{text-align:right;padding:.6em;border-bottom:1px solid #ccd8e1}
+th:first-child,td:first-child{text-align:left}th{background:#e8f2fa}
+</style>"""
 
-# Second row: Flask Deployment & Telemetry
-ax.text(0.32, 0.25, "Web Detection Server\nFlask REST API\n- Model Persistence (Joblib)\n- Real-Time Sample Pipeline", ha="center", va="center", bbox=box_style_app, fontsize=9.5, fontweight='bold')
-ax.text(0.65, 0.25, "Security Operations Dashboard\nInteractive Web Interface\n- Live Threat Telemetry & Severity\n- Historical Detection Logging\n- Confusion Matrix & Performance Viz", ha="center", va="center", bbox=box_style_app, fontsize=9.5, fontweight='bold')
 
-# Arrows
-arrow = dict(arrowstyle="->", lw=2, color="#37474f")
-ax.annotate("", xy=(0.21, 0.75), xytext=(0.19, 0.75), arrowprops=arrow)
-ax.annotate("", xy=(0.44, 0.75), xytext=(0.43, 0.75), arrowprops=arrow)
-ax.annotate("", xy=(0.67, 0.75), xytext=(0.66, 0.75), arrowprops=arrow)
+def render(source, data, fmt):
+    # Templates contain a title then blank-line-separated paragraphs, sections,
+    # named tables (@name) and illustrations (!filename caption).
+    title, *blocks = source.strip().split("\n\n")
+    if fmt == "html":
+        out = [HTML, f"<title>{escape(title)}</title><body><h1>{escape(title)}</h1>"]
+    elif fmt == "tex":
+        out = [r"\documentclass[conference]{IEEEtran}", r"\usepackage{graphicx}",
+               r"\title{" + latex(title) + "}", r"\begin{document}\maketitle",
+               r"\begin{abstract}" + latex(blocks.pop(0)) + r"\end{abstract}"]
+    else:
+        out = ["# " + title]
+    for block in blocks:
+        if block.startswith("@"):
+            out.append(table_block(data[block[1:]], fmt))
+        elif block.startswith("!"):
+            name, caption = block[1:].split(" ", 1)
+            path = f"figures/{name}.png"
+            out.append({
+                "md": f"![{caption}]({path})",
+                "html": f'<img src="{path}" alt="{escape(caption)}">',
+                "tex": (r"\begin{figure}[ht]\includegraphics[width=\linewidth]{" + path
+                        + r"}\caption{" + latex(caption) + r"}\end{figure}"),
+            }[fmt])
+        else:
+            heading = block.startswith("## ")
+            value = block.removeprefix("## ")
+            tag = "h2" if heading else "p"
+            out.append({"md": block, "html": f"<{tag}>{escape(value)}</{tag}>",
+                        "tex": r"\section{" + latex(value) + "}" if heading else latex(value)}[fmt])
+    out.append({"html": "</body></html>", "tex": r"\end{document}", "md": ""}[fmt])
+    return "\n\n".join(out).rstrip() + "\n"
 
-# Downward & bidirectional arrows to Flask
-ax.annotate("", xy=(0.32, 0.42), xytext=(0.55, 0.58), arrowprops=dict(arrowstyle="->", lw=2, color="#37474f", connectionstyle="arc3,rad=-0.2"))
-ax.annotate("", xy=(0.48, 0.25), xytext=(0.46, 0.25), arrowprops=arrow)
 
-plt.title("Intelligent Cyber Threat Detection & Defense Architecture", fontsize=13, fontweight='bold', pad=15)
-plt.tight_layout()
-plt.savefig("docs/figures/system_architecture.png", dpi=300)
-plt.close()
-print("Generated system_architecture.png")
+def main():
+    m, baseline, bundle, importance = load_run()
+    data = tables(m, baseline)
+    env = Environment(loader=FileSystemLoader(DOCS / "templates"), undefined=StrictUndefined)
+    env.filters.update(pct="{:.2%}".format, score="{:.4f}".format, count="{:,}".format)
+    test = m["selected_test_metrics"]
+    matrix = test["confusion_matrix"]
+    index = m["classes"].index
+    selected = next(e for e in m["experiments"] if e["id"] == m["selected_model_id"])
+    context = dict(m=m, test=test, base=baseline, selected=selected,
+                   inputs=len(bundle["feature_columns"]),
+                   encoded=len(bundle["pipeline"].named_steps["preprocessor"].get_feature_names_out()),
+                   cell=lambda actual, predicted: matrix[index(actual)][index(predicted)])
+    figures(m, importance)
+    for template, filename in [("report", "Project_Report"), ("paper", "IEEE_Research_Paper")]:
+        source = env.get_template(template + ".j2").render(context)
+        for fmt in (["md", "html", "tex"] if template == "paper" else ["md", "html"]):
+            (DOCS / f"{filename}.{fmt}").write_text(render(source, data, fmt), encoding="utf-8")
+    path = ROOT / "README.md"
+    start, end = "<!-- results:start -->", "<!-- results:end -->"
+    before, rest = path.read_text(encoding="utf-8").split(start)
+    _, after = rest.split(end)
+    results = table_block(data["summary"], "md")
+    path.write_text(f"{before}{start}\n\n{results}\n\n{end}{after}", encoding="utf-8")
+    print("Updated README, figures, report and paper for", m["selected_model_name"])
+
+
+if __name__ == "__main__":
+    main()

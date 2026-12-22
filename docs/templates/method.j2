@@ -1,0 +1,5 @@
+We mapped NSL-KDD labels to Normal, denial of service (DoS), Probe, remote-to-local (R2L) and user-to-root (U2R). A stratified split of KDDTrain+ with seed {{ m.split_info.random_state }} provided {{ m.split_info.subtrain_rows|count }} fitting records and {{ m.split_info.validation_rows|count }} validation records. KDDTest+ supplied {{ m.split_info.test_rows|count }} evaluation records. Its labels played no role in fitting, selection or calibration.
+
+Each candidate learned categorical encodings on the fitting split. Unknown categories map to zeros within their encoded group. Logistic regression also scales numeric fields. We compared class or sample weighting with SMOTE applied only to transformed fitting rows. Synthetic rows can contain fractional categorical indicators, a limitation of this approach.
+
+We selected the candidate with the highest validation macro F1, giving each class equal weight. A validation search evaluated class multipliers under a false positive rate ceiling of {{ m.threshold_tuning.max_allowed_validation_fpr|pct }}. The decision uses the largest adjusted score. Confidence reports the original probability of that class.

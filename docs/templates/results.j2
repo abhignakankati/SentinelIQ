@@ -1,0 +1,13 @@
+@summary
+
+The historical Random Forest comes from a separate run. Its scores provide context rather than a controlled estimate of the effect of changing classifiers. Normal FPR is the fraction of true Normal records assigned an attack class. For the selected classifier this was {{ test.false_positives|count }} of {{ test.per_class.Normal.support|count }} records.
+
+For {{ m.selected_model_name }}, macro F1 went from {{ selected.validation.macro_f1|score }} before calibration to {{ m.selected_validation_metrics.macro_f1|score }} at the deployed settings on validation. On KDDTest+ the corresponding scores were {{ selected.test_default_threshold.macro_f1|score }} and {{ test.macro_f1|score }}. {% if test.macro_f1 < selected.test_default_threshold.macro_f1 %}The validation gain did not carry over to the test split.{% endif %}
+
+@classes
+
+!confusion_matrix Actual classes by row and predictions by column on KDDTest+
+
+The classifier correctly identified {{ cell("R2L","R2L")|count }} of {{ test.per_class.R2L.support|count }} R2L records and {{ cell("U2R","U2R")|count }} of {{ test.per_class.U2R.support|count }} U2R records. It labelled {{ cell("R2L","Normal")|count }} R2L and {{ cell("U2R","Normal")|count }} U2R records as Normal. An analyst cannot safely dismiss these attacks on the strength of a Normal prediction.
+
+A separate Isolation Forest fitted on Normal training records uses the fifth percentile of Normal validation scores as its cutoff. It flagged {{ m.isolation_forest.test_normal_flag_rate|pct }} of Normal records and {{ m.isolation_forest.test_attack_flag_rate|pct }} of attacks on KDDTest+. The signals can overlap, so adding these rates to the classifier rates would double count records.

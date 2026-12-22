@@ -31,3 +31,4 @@ instance/
 *.log
 .DS_Store
 Thumbs.db
+!docs/figures/confusion_matrix.png
