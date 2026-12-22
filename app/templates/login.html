@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — SentinelIQ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/sentineliq.css') }}" />
+</head>
+<body style="display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;">
+  <div style="width:100%;max-width:410px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span class="brand-mark"><i data-lucide="shield-alert"></i></span>
+        <div>
+          <div class="brand-title" style="font-size:20px;">SentinelIQ</div>
+          <div class="brand-sub">Network Intrusion Detection &amp; Alert Triage</div>
+        </div>
+      </div>
+      <button type="button" class="btn btn-sm" onclick="SentinelIQ.toggleTheme()" aria-label="Toggle theme">
+        <i data-lucide="sun-moon"></i>
+        <span id="themeToggleLabel">Light</span>
+      </button>
+    </div>
+
+    <div class="soc-card">
+      <h1 style="margin:0 0 6px;font-size:18px;font-weight:600;">Sign in to your workspace</h1>
+      <p style="margin:0 0 18px;font-size:13px;color:var(--text-muted);">
+        Classify NSL-KDD connection records, triage alerts, and inspect SHAP explanations.
+      </p>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, msg in messages %}
+            <div class="{% if category == 'error' %}error-banner{% else %}info-banner{% endif %}" style="margin-bottom:14px;">
+              {{ msg }}
+            </div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      <form method="post" action="{{ request.full_path if request.args.get('next') else url_for('auth.login') }}" class="space-y">
+        <div>
+          <label class="label" for="username">Username</label>
+          <input class="input" id="username" name="username" type="text" required autocomplete="username" value="{{ username or '' }}" placeholder="Enter username" />
+        </div>
+        <div>
+          <label class="label" for="password">Password</label>
+          <input class="input" id="password" name="password" type="password" required autocomplete="current-password" placeholder="Enter password" />
+        </div>
+        <button type="submit" class="btn btn-accent" style="width:100%;padding:10px 16px;">
+          <i data-lucide="log-in"></i>
+          <span>Sign in</span>
+        </button>
+      </form>
+
+    </div>
+  </div>
+  <script src="{{ url_for('static', filename='js/sentineliq.js') }}"></script>
+  <script>document.addEventListener("DOMContentLoaded", () => SentinelIQ.refreshIcons());</script>
+</body>
+</html>

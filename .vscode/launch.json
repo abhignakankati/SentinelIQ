@@ -1,0 +1,25 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Run CyberThreat Detection App",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}\\app\\app.py",
+            "cwd": "${workspaceFolder}",
+            "python": "${workspaceFolder}\\venv\\Scripts\\python.exe",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "Run CLI Prediction (predict.py)",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}\\predict.py",
+            "cwd": "${workspaceFolder}",
+            "python": "${workspaceFolder}\\venv\\Scripts\\python.exe",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        }
+    ]
+}

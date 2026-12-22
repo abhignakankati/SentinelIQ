@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% block title %}Overview{% endblock %}
+{% block page_title %}Overview{% endblock %}
+
+{% block content %}
+<div class="space-y">
+  <div id="overviewError" class="error-banner" style="display:none;"></div>
+
+  <div class="kpi-grid">
+    <div class="soc-card">
+      <div class="kpi-label">Records Analyzed</div>
+      <div class="kpi-value font-mono" id="kpiTotal">-</div>
+      <div class="kpi-sub">Total saved predictions</div>
+    </div>
+    <div class="soc-card">
+      <div class="kpi-label">Threats Detected</div>
+      <div class="kpi-value font-mono" id="kpiThreats" style="color:var(--high);">-</div>
+      <div class="kpi-sub"><span id="kpiAnomalies">0</span> anomaly flags</div>
+    </div>
+    <div class="soc-card">
+      <div class="kpi-label">Critical Alerts</div>
+      <div class="kpi-value font-mono" id="kpiCritical" style="color:var(--critical);">-</div>
+      <div class="kpi-sub"><span id="kpiOpen">0</span> open in triage queue</div>
+    </div>
+    <div class="soc-card">
+      <div class="kpi-label">False Positives</div>
+      <div class="kpi-value font-mono" id="kpiFP" style="color:var(--medium);">-</div>
+      <div class="kpi-sub">Marked by analysts</div>
+    </div>
+  </div>
+
+  <div class="grid-asymmetric">
+    <div class="soc-card">
+      <div class="soc-card-header">
+        <h2 class="soc-card-title"><i data-lucide="trending-up"></i> Attack Trend (Hourly Buckets)</h2>
+        <button type="button" class="btn btn-sm" onclick="loadOverview()">
+          <i data-lucide="refresh-cw"></i><span>Refresh</span>
+        </button>
+      </div>
+      <div id="trendEmpty" class="state-box" style="display:none;">No threat records logged yet. Upload a CSV on Analyze or run Simulation on Live Monitor.</div>
+      <div class="chart-box" id="trendWrap"><canvas id="trendChart"></canvas></div>
+    </div>
+
+    <div class="soc-card">
+      <div class="soc-card-header">
+        <h2 class="soc-card-title"><i data-lucide="pie-chart"></i> Predicted Class Breakdown</h2>
+      </div>
+      <div id="donutEmpty" class="state-box" style="display:none;">No classified records yet.</div>
+      <div class="chart-box" id="donutWrap"><canvas id="donutChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="soc-card">
+    <div class="soc-card-header">
+      <h2 class="soc-card-title"><i data-lucide="bell"></i> Latest Alerts</h2>
+      <a href="{{ url_for('pages.alerts') }}" class="btn btn-sm">
+        <i data-lucide="arrow-right"></i><span>Open Alert Queue</span>
+      </a>
+    </div>
+    <div id="latestAlertsLoading" class="state-box"><span class="spinner"></span>Loading alerts...</div>
+    <div id="latestAlertsEmpty" class="state-box" style="display:none;">No alerts yet. Analyze a CSV or single record to populate the triage queue.</div>
+    <div class="table-wrap" id="latestAlertsWrap" style="display:none;">
+      <table class="soc-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Timestamp</th>
+            <th>Class</th>
+            <th>Confidence</th>
+            <th>Risk</th>
+            <th>Proto / Service / Flag</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="latestAlertsBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="info-banner">
+    <strong>Risk ranking rule:</strong> {{ risk_rule }}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let trendChart = null;
+let donutChart = null;
+let lastOverview = null;
+
+function renderOverviewCharts(data) {
+  const colors = SentinelIQ.chartColors();
+
+  // Trend chart
+  const trendEmpty = document.getElementById("trendEmpty");
+  const trendWrap = document.getElementById("trendWrap");
+  if (!data.attack_trend || data.attack_trend.length === 0) {
+    trendEmpty.style.display = "block";
+    trendWrap.style.display = "none";
+  } else {
+    trendEmpty.style.display = "none";
+    trendWrap.style.display = "block";
+    if (trendChart) trendChart.destroy();
+    trendChart = new Chart(document.getElementById("trendChart"), {
+      type: "line",
+      data: {
+        labels: data.attack_trend.map(x => x.bucket),
+        datasets: [{
+          label: "Threat Records",
+          data: data.attack_trend.map(x => x.threats),
+          borderColor: colors.accent,
+          backgroundColor: "rgba(34,211,238,0.14)",
+          fill: true,
+          tension: 0.3,
+          pointRadius: 3
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: colors.text } } },
+        scales: {
+          x: { ticks: { color: colors.text }, grid: { color: colors.grid } },
+          y: { beginAtZero: true, ticks: { color: colors.text, precision: 0 }, grid: { color: colors.grid } }
+        }
+      }
+    });
+  }
+
+  // Class donut chart
+  const donutEmpty = document.getElementById("donutEmpty");
+  const donutWrap = document.getElementById("donutWrap");
+  if (!data.class_distribution || data.class_distribution.length === 0) {
+    donutEmpty.style.display = "block";
+    donutWrap.style.display = "none";
+  } else {
+    donutEmpty.style.display = "none";
+    donutWrap.style.display = "block";
+    if (donutChart) donutChart.destroy();
+    const classColorMap = {
+      Normal: colors.low,
+      DoS: colors.critical,
+      Probe: colors.medium,
+      R2L: colors.high,
+      U2R: colors.purple
+    };
+    donutChart = new Chart(document.getElementById("donutChart"), {
+      type: "doughnut",
+      data: {
+        labels: data.class_distribution.map(x => x.label),
+        datasets: [{
+          data: data.class_distribution.map(x => x.count),
+          backgroundColor: data.class_distribution.map(x => classColorMap[x.label] || colors.accent),
+          borderWidth: 0
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: "62%",
+        plugins: { legend: { position: "bottom", labels: { color: colors.text } } }
+      }
+    });
+  }
+}
+
+async function loadOverview() {
+  const errBox = document.getElementById("overviewError");
+  errBox.style.display = "none";
+  try {
+    const data = await SentinelIQ.apiFetch("/api/overview");
+    lastOverview = data;
+    document.getElementById("kpiTotal").textContent = data.kpis.total_records.toLocaleString();
+    document.getElementById("kpiThreats").textContent = data.kpis.threats.toLocaleString();
+    document.getElementById("kpiAnomalies").textContent = data.kpis.anomalies.toLocaleString();
+    document.getElementById("kpiCritical").textContent = data.kpis.critical_alerts.toLocaleString();
+    document.getElementById("kpiOpen").textContent = data.kpis.open_alerts.toLocaleString();
+    document.getElementById("kpiFP").textContent = data.kpis.false_positives.toLocaleString();
+
+    renderOverviewCharts(data);
+
+    const loading = document.getElementById("latestAlertsLoading");
+    const empty = document.getElementById("latestAlertsEmpty");
+    const wrap = document.getElementById("latestAlertsWrap");
+    const tbody = document.getElementById("latestAlertsBody");
+    loading.style.display = "none";
+
+    if (!data.latest_alerts || data.latest_alerts.length === 0) {
+      empty.style.display = "block";
+      wrap.style.display = "none";
+    } else {
+      empty.style.display = "none";
+      wrap.style.display = "block";
+      tbody.innerHTML = data.latest_alerts.map(a => `
+        <tr>
+          <td class="font-mono">#${a.id}</td>
+          <td class="font-mono" style="font-size:12px;">${SentinelIQ.escapeHtml(SentinelIQ.formatTime(a.created_at))}</td>
+          <td><strong>${SentinelIQ.escapeHtml(a.predicted_class)}</strong>${a.is_anomaly ? ' <span class="badge badge-medium">Suspicious</span>' : ''}</td>
+          <td class="font-mono">${SentinelIQ.formatPct(a.confidence)}</td>
+          <td>${SentinelIQ.riskBadge(a.risk_level)}</td>
+          <td class="font-mono" style="font-size:12px;">${SentinelIQ.escapeHtml(a.protocol_type)} / ${SentinelIQ.escapeHtml(a.service)} / ${SentinelIQ.escapeHtml(a.flag)}</td>
+          <td>${SentinelIQ.statusBadge(a.status)}</td>
+          <td><a href="/alerts/${a.id}" class="btn btn-sm">Inspect</a></td>
+        </tr>
+      `).join("");
+    }
+  } catch (err) {
+    document.getElementById("latestAlertsLoading").style.display = "none";
+    errBox.textContent = err.message;
+    errBox.style.display = "block";
+  }
+}
+
+window.addEventListener("sentineliq:theme-change", () => {
+  if (lastOverview) renderOverviewCharts(lastOverview);
+});
+
+document.addEventListener("DOMContentLoaded", loadOverview);
+</script>
+{% endblock %}

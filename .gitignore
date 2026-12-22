@@ -1,0 +1,33 @@
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Generated ML artifacts (recreate via ml/preprocess.py & train_model.py)
+*.npy
+*.pkl
+*.joblib
+dataset/processed/
+models/*.joblib
+models/*.pkl
+confusion_matrix.png
+app/confusion_matrix.png
+
+# Local database & environment secrets
+*.db
+*.sqlite
+*.sqlite3
+instance/
+.env
+.env.*
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

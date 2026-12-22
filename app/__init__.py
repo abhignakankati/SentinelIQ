@@ -1,0 +1,1 @@
+"""SentinelIQ Flask application package."""

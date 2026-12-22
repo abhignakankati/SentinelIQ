@@ -1,0 +1,1530 @@
+{
+  "generated_utc": "2026-12-22T18:07:53.508944+00:00",
+  "selection_criterion": "validation_macro_f1 (KDDTest+ never used for selection or tuning)",
+  "selected_model_id": "xgb_weighted",
+  "selected_model_name": "XGBoost (balanced sample weights)",
+  "classes": [
+    "DoS",
+    "Normal",
+    "Probe",
+    "R2L",
+    "U2R"
+  ],
+  "split_info": {
+    "subtrain_rows": 100778,
+    "validation_rows": 25195,
+    "test_rows": 22544,
+    "validation_fraction": 0.2,
+    "random_state": 42
+  },
+  "smote_policy": {
+    "applied_to": "training_fold_only",
+    "floor_ratio_of_majority": 0.15,
+    "min_floor": 3000,
+    "target_counts": {
+      "R2L": 8081,
+      "U2R": 8081
+    }
+  },
+  "attack_mapping_decisions": {
+    "worm": "Mapped to DoS (previously duplicated under both DoS and R2L; kept DoS per spec)."
+  },
+  "train_counts": {
+    "DoS": 45927,
+    "Normal": 67343,
+    "Probe": 11656,
+    "R2L": 995,
+    "U2R": 52
+  },
+  "test_counts": {
+    "DoS": 7460,
+    "Normal": 9711,
+    "Probe": 2421,
+    "R2L": 2885,
+    "U2R": 67
+  },
+  "selected_validation_metrics": {
+    "accuracy": 0.9994443341932924,
+    "macro_f1": 0.9803708745197085,
+    "weighted_precision": 0.9994575937062858,
+    "weighted_recall": 0.9994443341932924,
+    "weighted_f1": 0.999447637297597,
+    "false_positive_rate": 0.0003712228079293192,
+    "false_positives": 5,
+    "true_negatives": 13464,
+    "per_class": {
+      "DoS": {
+        "precision": 0.9997823010776097,
+        "recall": 0.9998911386893098,
+        "f1": 0.9998367169215697,
+        "support": 9186
+      },
+      "Normal": {
+        "precision": 0.9993319973279893,
+        "recall": 0.9996287771920707,
+        "f1": 0.9994803652290105,
+        "support": 13469
+      },
+      "Probe": {
+        "precision": 0.9995700773860705,
+        "recall": 0.9974259974259975,
+        "f1": 0.9984968864075585,
+        "support": 2331
+      },
+      "R2L": {
+        "precision": 1.0,
+        "recall": 0.9899497487437185,
+        "f1": 0.9949494949494949,
+        "support": 199
+      },
+      "U2R": {
+        "precision": 0.8333333333333334,
+        "recall": 1.0,
+        "f1": 0.9090909090909091,
+        "support": 10
+      }
+    },
+    "confusion_matrix": [
+      [
+        9185,
+        1,
+        0,
+        0,
+        0
+      ],
+      [
+        2,
+        13464,
+        1,
+        0,
+        2
+      ],
+      [
+        0,
+        6,
+        2325,
+        0,
+        0
+      ],
+      [
+        0,
+        2,
+        0,
+        197,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        10
+      ]
+    ]
+  },
+  "selected_test_metrics": {
+    "accuracy": 0.7782558552164656,
+    "macro_f1": 0.5925407103066443,
+    "weighted_precision": 0.8283863278120009,
+    "weighted_recall": 0.7782558552164656,
+    "weighted_f1": 0.7442302983444508,
+    "false_positive_rate": 0.027494593759654,
+    "false_positives": 267,
+    "true_negatives": 9444,
+    "per_class": {
+      "DoS": {
+        "precision": 0.9649234693877551,
+        "recall": 0.811260053619303,
+        "f1": 0.8814448004660647,
+        "support": 7460
+      },
+      "Normal": {
+        "precision": 0.6853410740203193,
+        "recall": 0.972505406240346,
+        "f1": 0.8040526158954493,
+        "support": 9711
+      },
+      "Probe": {
+        "precision": 0.801477377654663,
+        "recall": 0.7170590665014457,
+        "f1": 0.7569217353390015,
+        "support": 2421
+      },
+      "R2L": {
+        "precision": 0.9834983498349835,
+        "recall": 0.10329289428076256,
+        "f1": 0.18695106649937265,
+        "support": 2885
+      },
+      "U2R": {
+        "precision": 0.6521739130434783,
+        "recall": 0.22388059701492538,
+        "f1": 0.3333333333333333,
+        "support": 67
+      }
+    },
+    "confusion_matrix": [
+      [
+        6052,
+        1201,
+        207,
+        0,
+        0
+      ],
+      [
+        54,
+        9444,
+        209,
+        1,
+        3
+      ],
+      [
+        166,
+        519,
+        1736,
+        0,
+        0
+      ],
+      [
+        0,
+        2568,
+        14,
+        298,
+        5
+      ],
+      [
+        0,
+        48,
+        0,
+        4,
+        15
+      ]
+    ]
+  },
+  "threshold_tuning": {
+    "tuned_on": "validation_split_from_KDDTrain+",
+    "max_allowed_validation_fpr": 0.12,
+    "multipliers": {
+      "DoS": 0.5,
+      "Normal": 1.25,
+      "Probe": 1.5,
+      "R2L": 1.0,
+      "U2R": 1.0
+    },
+    "validation_before": {
+      "accuracy": 0.9993252629489978,
+      "macro_f1": 0.9797934627094144,
+      "weighted_precision": 0.9993383045068331,
+      "weighted_recall": 0.9993252629489978,
+      "weighted_f1": 0.9993285628230154,
+      "false_positive_rate": 0.0005197119311010468,
+      "false_positives": 7,
+      "true_negatives": 13462,
+      "per_class": {
+        "DoS": {
+          "precision": 0.9996734871571615,
+          "recall": 0.9998911386893098,
+          "f1": 0.9997823010776097,
+          "support": 9186
+        },
+        "Normal": {
+          "precision": 0.9992577197149644,
+          "recall": 0.999480288068899,
+          "f1": 0.9993689914999443,
+          "support": 13469
+        },
+        "Probe": {
+          "precision": 0.9995698924731182,
+          "recall": 0.996996996996997,
+          "f1": 0.9982817869415808,
+          "support": 2331
+        },
+        "R2L": {
+          "precision": 0.9949494949494949,
+          "recall": 0.9899497487437185,
+          "f1": 0.9924433249370277,
+          "support": 199
+        },
+        "U2R": {
+          "precision": 0.8333333333333334,
+          "recall": 1.0,
+          "f1": 0.9090909090909091,
+          "support": 10
+        }
+      },
+      "confusion_matrix": [
+        [
+          9185,
+          1,
+          0,
+          0,
+          0
+        ],
+        [
+          3,
+          13462,
+          1,
+          1,
+          2
+        ],
+        [
+          0,
+          7,
+          2324,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          0,
+          197,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          10
+        ]
+      ]
+    },
+    "validation_after": {
+      "accuracy": 0.9994443341932924,
+      "macro_f1": 0.9803708745197085,
+      "weighted_precision": 0.9994575937062858,
+      "weighted_recall": 0.9994443341932924,
+      "weighted_f1": 0.999447637297597,
+      "false_positive_rate": 0.0003712228079293192,
+      "false_positives": 5,
+      "true_negatives": 13464,
+      "per_class": {
+        "DoS": {
+          "precision": 0.9997823010776097,
+          "recall": 0.9998911386893098,
+          "f1": 0.9998367169215697,
+          "support": 9186
+        },
+        "Normal": {
+          "precision": 0.9993319973279893,
+          "recall": 0.9996287771920707,
+          "f1": 0.9994803652290105,
+          "support": 13469
+        },
+        "Probe": {
+          "precision": 0.9995700773860705,
+          "recall": 0.9974259974259975,
+          "f1": 0.9984968864075585,
+          "support": 2331
+        },
+        "R2L": {
+          "precision": 1.0,
+          "recall": 0.9899497487437185,
+          "f1": 0.9949494949494949,
+          "support": 199
+        },
+        "U2R": {
+          "precision": 0.8333333333333334,
+          "recall": 1.0,
+          "f1": 0.9090909090909091,
+          "support": 10
+        }
+      },
+      "confusion_matrix": [
+        [
+          9185,
+          1,
+          0,
+          0,
+          0
+        ],
+        [
+          2,
+          13464,
+          1,
+          0,
+          2
+        ],
+        [
+          0,
+          6,
+          2325,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          0,
+          197,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          10
+        ]
+      ]
+    },
+    "test_after": {
+      "accuracy": 0.7782558552164656,
+      "macro_f1": 0.5925407103066443,
+      "weighted_precision": 0.8283863278120009,
+      "weighted_recall": 0.7782558552164656,
+      "weighted_f1": 0.7442302983444508,
+      "false_positive_rate": 0.027494593759654,
+      "false_positives": 267,
+      "true_negatives": 9444,
+      "per_class": {
+        "DoS": {
+          "precision": 0.9649234693877551,
+          "recall": 0.811260053619303,
+          "f1": 0.8814448004660647,
+          "support": 7460
+        },
+        "Normal": {
+          "precision": 0.6853410740203193,
+          "recall": 0.972505406240346,
+          "f1": 0.8040526158954493,
+          "support": 9711
+        },
+        "Probe": {
+          "precision": 0.801477377654663,
+          "recall": 0.7170590665014457,
+          "f1": 0.7569217353390015,
+          "support": 2421
+        },
+        "R2L": {
+          "precision": 0.9834983498349835,
+          "recall": 0.10329289428076256,
+          "f1": 0.18695106649937265,
+          "support": 2885
+        },
+        "U2R": {
+          "precision": 0.6521739130434783,
+          "recall": 0.22388059701492538,
+          "f1": 0.3333333333333333,
+          "support": 67
+        }
+      },
+      "confusion_matrix": [
+        [
+          6052,
+          1201,
+          207,
+          0,
+          0
+        ],
+        [
+          54,
+          9444,
+          209,
+          1,
+          3
+        ],
+        [
+          166,
+          519,
+          1736,
+          0,
+          0
+        ],
+        [
+          0,
+          2568,
+          14,
+          298,
+          5
+        ],
+        [
+          0,
+          48,
+          0,
+          4,
+          15
+        ]
+      ]
+    },
+    "applied": true
+  },
+  "isolation_forest": {
+    "trained_on": "Normal rows of KDDTrain+ sub-train split only",
+    "calibration": "5th percentile of Normal validation scores (~5% normal flag rate)",
+    "anomaly_threshold": 0.013626730879119114,
+    "validation_normal_flag_rate": 0.05004083450887223,
+    "validation_attack_flag_rate": 0.897919154016715,
+    "test_normal_flag_rate": 0.06580166821130677,
+    "test_attack_flag_rate": 0.6406140419231668
+  },
+  "feature_importance": [
+    {
+      "feature": "service_eco_i",
+      "importance": 0.1596437960673918
+    },
+    {
+      "feature": "flag_S0",
+      "importance": 0.14462002840148552
+    },
+    {
+      "feature": "service_telnet",
+      "importance": 0.11041353435511886
+    },
+    {
+      "feature": "root_shell",
+      "importance": 0.046823221310496176
+    },
+    {
+      "feature": "service_smtp",
+      "importance": 0.04245141441344784
+    },
+    {
+      "feature": "is_guest_login",
+      "importance": 0.033301390081875513
+    },
+    {
+      "feature": "count",
+      "importance": 0.03136527479375116
+    },
+    {
+      "feature": "num_failed_logins",
+      "importance": 0.031334772117360396
+    },
+    {
+      "feature": "service_domain_u",
+      "importance": 0.026522635915306122
+    },
+    {
+      "feature": "protocol_type_icmp",
+      "importance": 0.0229832842353583
+    },
+    {
+      "feature": "dst_host_serror_rate",
+      "importance": 0.021811535172183476
+    },
+    {
+      "feature": "dst_host_srv_count",
+      "importance": 0.02129482810426819
+    },
+    {
+      "feature": "num_file_creations",
+      "importance": 0.02098943067398279
+    },
+    {
+      "feature": "service_http",
+      "importance": 0.020342204337622596
+    },
+    {
+      "feature": "srv_diff_host_rate",
+      "importance": 0.0195102613479285
+    },
+    {
+      "feature": "dst_host_diff_srv_rate",
+      "importance": 0.01683611949941507
+    },
+    {
+      "feature": "protocol_type_udp",
+      "importance": 0.014859953616044365
+    },
+    {
+      "feature": "dst_bytes",
+      "importance": 0.01468650782829672
+    },
+    {
+      "feature": "src_bytes",
+      "importance": 0.014396925186353758
+    },
+    {
+      "feature": "service_ftp_data",
+      "importance": 0.014239801757742185
+    }
+  ],
+  "experiments": [
+    {
+      "id": "logreg_balanced",
+      "name": "Logistic Regression (class_weight=balanced)",
+      "imbalance_strategy": "class_weight",
+      "validation": {
+        "accuracy": 0.9665409803532446,
+        "macro_f1": 0.698430919170773,
+        "weighted_precision": 0.9835840417576777,
+        "weighted_recall": 0.9665409803532446,
+        "weighted_f1": 0.9731553914883533,
+        "false_positive_rate": 0.05783651347538793,
+        "false_positives": 779,
+        "true_negatives": 12690,
+        "per_class": {
+          "DoS": {
+            "precision": 0.995874497882966,
+            "recall": 0.9985848029610277,
+            "f1": 0.9972278088818829,
+            "support": 9186
+          },
+          "Normal": {
+            "precision": 0.996309963099631,
+            "recall": 0.9421634865246121,
+            "f1": 0.9684805006487064,
+            "support": 13469
+          },
+          "Probe": {
+            "precision": 0.9230769230769231,
+            "recall": 0.9832689832689833,
+            "f1": 0.9522226838388035,
+            "support": 2331
+          },
+          "R2L": {
+            "precision": 0.3102310231023102,
+            "recall": 0.9447236180904522,
+            "f1": 0.4670807453416149,
+            "support": 199
+          },
+          "U2R": {
+            "precision": 0.056962025316455694,
+            "recall": 0.9,
+            "f1": 0.10714285714285714,
+            "support": 10
+          }
+        },
+        "confusion_matrix": [
+          [
+            9173,
+            11,
+            2,
+            0,
+            0
+          ],
+          [
+            34,
+            12690,
+            189,
+            416,
+            140
+          ],
+          [
+            4,
+            30,
+            2292,
+            2,
+            3
+          ],
+          [
+            0,
+            5,
+            0,
+            188,
+            6
+          ],
+          [
+            0,
+            1,
+            0,
+            0,
+            9
+          ]
+        ]
+      },
+      "test_default_threshold": {
+        "accuracy": 0.7924059616749468,
+        "macro_f1": 0.6056893027689257,
+        "weighted_precision": 0.8232515702088883,
+        "weighted_recall": 0.7924059616749468,
+        "weighted_f1": 0.7780616740340001,
+        "false_positive_rate": 0.085367109463495,
+        "false_positives": 829,
+        "true_negatives": 8882,
+        "per_class": {
+          "DoS": {
+            "precision": 0.9174922371728523,
+            "recall": 0.8317694369973191,
+            "f1": 0.8725304084932856,
+            "support": 7460
+          },
+          "Normal": {
+            "precision": 0.7357521537442014,
+            "recall": 0.914632890536505,
+            "f1": 0.8154983243813984,
+            "support": 9711
+          },
+          "Probe": {
+            "precision": 0.8326645264847512,
+            "recall": 0.8570838496489054,
+            "f1": 0.8446977406879707,
+            "support": 2421
+          },
+          "R2L": {
+            "precision": 0.8835978835978836,
+            "recall": 0.23154246100519932,
+            "f1": 0.366932161494095,
+            "support": 2885
+          },
+          "U2R": {
+            "precision": 0.0737527114967462,
+            "recall": 0.5074626865671642,
+            "f1": 0.12878787878787878,
+            "support": 67
+          }
+        },
+        "confusion_matrix": [
+          [
+            6205,
+            1183,
+            70,
+            0,
+            2
+          ],
+          [
+            422,
+            8882,
+            334,
+            35,
+            38
+          ],
+          [
+            132,
+            168,
+            2075,
+            41,
+            5
+          ],
+          [
+            3,
+            1819,
+            13,
+            668,
+            382
+          ],
+          [
+            1,
+            20,
+            0,
+            12,
+            34
+          ]
+        ]
+      }
+    },
+    {
+      "id": "logreg_smote",
+      "name": "Logistic Regression + SMOTE",
+      "imbalance_strategy": "smote",
+      "validation": {
+        "accuracy": 0.9830918833101806,
+        "macro_f1": 0.7547079843717557,
+        "weighted_precision": 0.988125977592938,
+        "weighted_recall": 0.9830918833101806,
+        "weighted_f1": 0.985148020048182,
+        "false_positive_rate": 0.021011210928799467,
+        "false_positives": 283,
+        "true_negatives": 13186,
+        "per_class": {
+          "DoS": {
+            "precision": 0.9965213610175019,
+            "recall": 0.9979316350968865,
+            "f1": 0.9972259994560784,
+            "support": 9186
+          },
+          "Normal": {
+            "precision": 0.9911304870715574,
+            "recall": 0.9789887890712006,
+            "f1": 0.9850222238822695,
+            "support": 13469
+          },
+          "Probe": {
+            "precision": 0.980701754385965,
+            "recall": 0.9592449592449592,
+            "f1": 0.9698546952938625,
+            "support": 2331
+          },
+          "R2L": {
+            "precision": 0.5292307692307693,
+            "recall": 0.864321608040201,
+            "f1": 0.6564885496183206,
+            "support": 199
+          },
+          "U2R": {
+            "precision": 0.09195402298850575,
+            "recall": 0.8,
+            "f1": 0.16494845360824742,
+            "support": 10
+          }
+        },
+        "confusion_matrix": [
+          [
+            9167,
+            17,
+            2,
+            0,
+            0
+          ],
+          [
+            25,
+            13186,
+            42,
+            148,
+            68
+          ],
+          [
+            6,
+            84,
+            2236,
+            4,
+            1
+          ],
+          [
+            1,
+            16,
+            0,
+            172,
+            10
+          ],
+          [
+            0,
+            1,
+            0,
+            1,
+            8
+          ]
+        ]
+      },
+      "test_default_threshold": {
+        "accuracy": 0.7724006387508872,
+        "macro_f1": 0.5600941343754894,
+        "weighted_precision": 0.8050681742155047,
+        "weighted_recall": 0.7724006387508872,
+        "weighted_f1": 0.7458173389950163,
+        "false_positive_rate": 0.07198022860673463,
+        "false_positives": 699,
+        "true_negatives": 9012,
+        "per_class": {
+          "DoS": {
+            "precision": 0.9214402618657938,
+            "recall": 0.8301608579088472,
+            "f1": 0.8734221846132149,
+            "support": 7460
+          },
+          "Normal": {
+            "precision": 0.700341933478396,
+            "recall": 0.9280197713932654,
+            "f1": 0.7982638735107843,
+            "support": 9711
+          },
+          "Probe": {
+            "precision": 0.8781176470588236,
+            "recall": 0.7707558859975217,
+            "f1": 0.8209414870215574,
+            "support": 2421
+          },
+          "R2L": {
+            "precision": 0.8125,
+            "recall": 0.10814558058925476,
+            "f1": 0.19088406240440503,
+            "support": 2885
+          },
+          "U2R": {
+            "precision": 0.06726457399103139,
+            "recall": 0.44776119402985076,
+            "f1": 0.11695906432748537,
+            "support": 67
+          }
+        },
+        "confusion_matrix": [
+          [
+            6193,
+            1261,
+            6,
+            0,
+            0
+          ],
+          [
+            419,
+            9012,
+            247,
+            13,
+            20
+          ],
+          [
+            103,
+            399,
+            1866,
+            51,
+            2
+          ],
+          [
+            3,
+            2170,
+            6,
+            312,
+            394
+          ],
+          [
+            3,
+            26,
+            0,
+            8,
+            30
+          ]
+        ]
+      }
+    },
+    {
+      "id": "rf_balanced",
+      "name": "Random Forest (200 trees, class_weight=balanced)",
+      "imbalance_strategy": "class_weight",
+      "validation": {
+        "accuracy": 0.999047430045644,
+        "macro_f1": 0.9677211134143067,
+        "weighted_precision": 0.9990538739202278,
+        "weighted_recall": 0.999047430045644,
+        "weighted_f1": 0.9990490471708691,
+        "false_positive_rate": 0.0007424456158586384,
+        "false_positives": 10,
+        "true_negatives": 13459,
+        "per_class": {
+          "DoS": {
+            "precision": 0.9996734516164145,
+            "recall": 0.9997822773786197,
+            "f1": 0.9997278615359495,
+            "support": 9186
+          },
+          "Normal": {
+            "precision": 0.9989608847324278,
+            "recall": 0.9992575543841413,
+            "f1": 0.9991091975354465,
+            "support": 13469
+          },
+          "Probe": {
+            "precision": 0.9982825246887076,
+            "recall": 0.9974259974259975,
+            "f1": 0.9978540772532188,
+            "support": 2331
+          },
+          "R2L": {
+            "precision": 0.9948717948717949,
+            "recall": 0.9748743718592965,
+            "f1": 0.9847715736040609,
+            "support": 199
+          },
+          "U2R": {
+            "precision": 0.8181818181818182,
+            "recall": 0.9,
+            "f1": 0.8571428571428571,
+            "support": 10
+          }
+        },
+        "confusion_matrix": [
+          [
+            9184,
+            2,
+            0,
+            0,
+            0
+          ],
+          [
+            3,
+            13459,
+            4,
+            1,
+            2
+          ],
+          [
+            0,
+            6,
+            2325,
+            0,
+            0
+          ],
+          [
+            0,
+            5,
+            0,
+            194,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0,
+            9
+          ]
+        ]
+      },
+      "test_default_threshold": {
+        "accuracy": 0.7446770759403832,
+        "macro_f1": 0.5118346174681927,
+        "weighted_precision": 0.8008462547377704,
+        "weighted_recall": 0.7446770759403832,
+        "weighted_f1": 0.6987131915458195,
+        "false_positive_rate": 0.027082689733292142,
+        "false_positives": 263,
+        "true_negatives": 9448,
+        "per_class": {
+          "DoS": {
+            "precision": 0.9609869956652217,
+            "recall": 0.7726541554959786,
+            "f1": 0.8565908753157973,
+            "support": 7460
+          },
+          "Normal": {
+            "precision": 0.6431148322101967,
+            "recall": 0.9729173102667078,
+            "f1": 0.7743627571510532,
+            "support": 9711
+          },
+          "Probe": {
+            "precision": 0.8506385341476957,
+            "recall": 0.6327963651383726,
+            "f1": 0.7257224064424443,
+            "support": 2421
+          },
+          "R2L": {
+            "precision": 0.8809523809523809,
+            "recall": 0.012824956672443674,
+            "f1": 0.02528185855825077,
+            "support": 2885
+          },
+          "U2R": {
+            "precision": 0.5833333333333334,
+            "recall": 0.1044776119402985,
+            "f1": 0.17721518987341772,
+            "support": 67
+          }
+        },
+        "confusion_matrix": [
+          [
+            5764,
+            1633,
+            63,
+            0,
+            0
+          ],
+          [
+            67,
+            9448,
+            194,
+            0,
+            2
+          ],
+          [
+            167,
+            722,
+            1532,
+            0,
+            0
+          ],
+          [
+            0,
+            2833,
+            12,
+            37,
+            3
+          ],
+          [
+            0,
+            55,
+            0,
+            5,
+            7
+          ]
+        ]
+      }
+    },
+    {
+      "id": "rf_smote",
+      "name": "Random Forest (200 trees) + SMOTE",
+      "imbalance_strategy": "smote",
+      "validation": {
+        "accuracy": 0.9987695971422902,
+        "macro_f1": 0.9658846964873253,
+        "weighted_precision": 0.9987758257753709,
+        "weighted_recall": 0.9987695971422902,
+        "weighted_f1": 0.9987703433221027,
+        "false_positive_rate": 0.0005197119311010468,
+        "false_positives": 7,
+        "true_negatives": 13462,
+        "per_class": {
+          "DoS": {
+            "precision": 0.9997823010776097,
+            "recall": 0.9998911386893098,
+            "f1": 0.9998367169215697,
+            "support": 9186
+          },
+          "Normal": {
+            "precision": 0.9982944011865035,
+            "recall": 0.999480288068899,
+            "f1": 0.9988869926541515,
+            "support": 13469
+          },
+          "Probe": {
+            "precision": 0.9995682210708118,
+            "recall": 0.9931359931359931,
+            "f1": 0.996341725844631,
+            "support": 2331
+          },
+          "R2L": {
+            "precision": 0.9846938775510204,
+            "recall": 0.9698492462311558,
+            "f1": 0.9772151898734177,
+            "support": 199
+          },
+          "U2R": {
+            "precision": 0.8181818181818182,
+            "recall": 0.9,
+            "f1": 0.8571428571428571,
+            "support": 10
+          }
+        },
+        "confusion_matrix": [
+          [
+            9185,
+            1,
+            0,
+            0,
+            0
+          ],
+          [
+            2,
+            13462,
+            1,
+            2,
+            2
+          ],
+          [
+            0,
+            15,
+            2315,
+            1,
+            0
+          ],
+          [
+            0,
+            6,
+            0,
+            193,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0,
+            9
+          ]
+        ]
+      },
+      "test_default_threshold": {
+        "accuracy": 0.745431156848829,
+        "macro_f1": 0.5564527784230233,
+        "weighted_precision": 0.8112572424385871,
+        "weighted_recall": 0.745431156848829,
+        "weighted_f1": 0.7038753143177883,
+        "false_positive_rate": 0.02636185768715889,
+        "false_positives": 256,
+        "true_negatives": 9455,
+        "per_class": {
+          "DoS": {
+            "precision": 0.9614871623874625,
+            "recall": 0.7730563002680965,
+            "f1": 0.8570367067914995,
+            "support": 7460
+          },
+          "Normal": {
+            "precision": 0.6425416241930003,
+            "recall": 0.9736381423128411,
+            "f1": 0.7741750593629739,
+            "support": 9711
+          },
+          "Probe": {
+            "precision": 0.8590882178804026,
+            "recall": 0.5993391160677406,
+            "f1": 0.7060827250608273,
+            "support": 2421
+          },
+          "R2L": {
+            "precision": 0.9508196721311475,
+            "recall": 0.04020797227036395,
+            "f1": 0.07715330894579316,
+            "support": 2885
+          },
+          "U2R": {
+            "precision": 0.8,
+            "recall": 0.23880597014925373,
+            "f1": 0.367816091954023,
+            "support": 67
+          }
+        },
+        "confusion_matrix": [
+          [
+            5767,
+            1645,
+            48,
+            0,
+            0
+          ],
+          [
+            67,
+            9455,
+            187,
+            0,
+            2
+          ],
+          [
+            164,
+            806,
+            1451,
+            0,
+            0
+          ],
+          [
+            0,
+            2764,
+            3,
+            116,
+            2
+          ],
+          [
+            0,
+            45,
+            0,
+            6,
+            16
+          ]
+        ]
+      }
+    },
+    {
+      "id": "xgb_weighted",
+      "name": "XGBoost (balanced sample weights)",
+      "imbalance_strategy": "class_weight",
+      "validation": {
+        "accuracy": 0.9993252629489978,
+        "macro_f1": 0.9797934627094144,
+        "weighted_precision": 0.9993383045068331,
+        "weighted_recall": 0.9993252629489978,
+        "weighted_f1": 0.9993285628230154,
+        "false_positive_rate": 0.0005197119311010468,
+        "false_positives": 7,
+        "true_negatives": 13462,
+        "per_class": {
+          "DoS": {
+            "precision": 0.9996734871571615,
+            "recall": 0.9998911386893098,
+            "f1": 0.9997823010776097,
+            "support": 9186
+          },
+          "Normal": {
+            "precision": 0.9992577197149644,
+            "recall": 0.999480288068899,
+            "f1": 0.9993689914999443,
+            "support": 13469
+          },
+          "Probe": {
+            "precision": 0.9995698924731182,
+            "recall": 0.996996996996997,
+            "f1": 0.9982817869415808,
+            "support": 2331
+          },
+          "R2L": {
+            "precision": 0.9949494949494949,
+            "recall": 0.9899497487437185,
+            "f1": 0.9924433249370277,
+            "support": 199
+          },
+          "U2R": {
+            "precision": 0.8333333333333334,
+            "recall": 1.0,
+            "f1": 0.9090909090909091,
+            "support": 10
+          }
+        },
+        "confusion_matrix": [
+          [
+            9185,
+            1,
+            0,
+            0,
+            0
+          ],
+          [
+            3,
+            13462,
+            1,
+            1,
+            2
+          ],
+          [
+            0,
+            7,
+            2324,
+            0,
+            0
+          ],
+          [
+            0,
+            2,
+            0,
+            197,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            10
+          ]
+        ]
+      },
+      "test_default_threshold": {
+        "accuracy": 0.7886355571327183,
+        "macro_f1": 0.6051670478899066,
+        "weighted_precision": 0.8338202816121537,
+        "weighted_recall": 0.7886355571327183,
+        "weighted_f1": 0.7549036043457251,
+        "false_positive_rate": 0.028524353825558645,
+        "false_positives": 277,
+        "true_negatives": 9434,
+        "per_class": {
+          "DoS": {
+            "precision": 0.9647725532240772,
+            "recall": 0.8443699731903486,
+            "f1": 0.9005647294302667,
+            "support": 7460
+          },
+          "Normal": {
+            "precision": 0.696441754023328,
+            "recall": 0.9714756461744414,
+            "f1": 0.8112826245861461,
+            "support": 9711
+          },
+          "Probe": {
+            "precision": 0.8073654390934845,
+            "recall": 0.7063197026022305,
+            "f1": 0.7534699272967614,
+            "support": 2421
+          },
+          "R2L": {
+            "precision": 0.9845679012345679,
+            "recall": 0.11057192374350086,
+            "f1": 0.19881583047678406,
+            "support": 2885
+          },
+          "U2R": {
+            "precision": 0.6296296296296297,
+            "recall": 0.2537313432835821,
+            "f1": 0.3617021276595745,
+            "support": 67
+          }
+        },
+        "confusion_matrix": [
+          [
+            6299,
+            973,
+            188,
+            0,
+            0
+          ],
+          [
+            64,
+            9434,
+            209,
+            1,
+            3
+          ],
+          [
+            166,
+            545,
+            1710,
+            0,
+            0
+          ],
+          [
+            0,
+            2548,
+            11,
+            319,
+            7
+          ],
+          [
+            0,
+            46,
+            0,
+            4,
+            17
+          ]
+        ]
+      }
+    },
+    {
+      "id": "xgb_smote",
+      "name": "XGBoost + SMOTE",
+      "imbalance_strategy": "smote",
+      "validation": {
+        "accuracy": 0.9991665012899384,
+        "macro_f1": 0.9697031619913579,
+        "weighted_precision": 0.9991739701941924,
+        "weighted_recall": 0.9991665012899384,
+        "weighted_f1": 0.9991687717789548,
+        "false_positive_rate": 0.000445467369515183,
+        "false_positives": 6,
+        "true_negatives": 13463,
+        "per_class": {
+          "DoS": {
+            "precision": 0.9996734871571615,
+            "recall": 0.9998911386893098,
+            "f1": 0.9997823010776097,
+            "support": 9186
+          },
+          "Normal": {
+            "precision": 0.9988870752337142,
+            "recall": 0.9995545326304848,
+            "f1": 0.9992206924704049,
+            "support": 13469
+          },
+          "Probe": {
+            "precision": 0.999569151227919,
+            "recall": 0.9952809952809952,
+            "f1": 0.9974204643164231,
+            "support": 2331
+          },
+          "R2L": {
+            "precision": 1.0,
+            "recall": 0.9899497487437185,
+            "f1": 0.9949494949494949,
+            "support": 199
+          },
+          "U2R": {
+            "precision": 0.8181818181818182,
+            "recall": 0.9,
+            "f1": 0.8571428571428571,
+            "support": 10
+          }
+        },
+        "confusion_matrix": [
+          [
+            9185,
+            1,
+            0,
+            0,
+            0
+          ],
+          [
+            3,
+            13463,
+            1,
+            0,
+            2
+          ],
+          [
+            0,
+            11,
+            2320,
+            0,
+            0
+          ],
+          [
+            0,
+            2,
+            0,
+            197,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0,
+            9
+          ]
+        ]
+      },
+      "test_default_threshold": {
+        "accuracy": 0.7825141944641589,
+        "macro_f1": 0.6117436459081947,
+        "weighted_precision": 0.833053190447509,
+        "weighted_recall": 0.7825141944641589,
+        "weighted_f1": 0.751389777086524,
+        "false_positive_rate": 0.02790649778601586,
+        "false_positives": 271,
+        "true_negatives": 9440,
+        "per_class": {
+          "DoS": {
+            "precision": 0.963254593175853,
+            "recall": 0.8363270777479893,
+            "f1": 0.89531463012126,
+            "support": 7460
+          },
+          "Normal": {
+            "precision": 0.6828703703703703,
+            "recall": 0.9720935022139842,
+            "f1": 0.8022094752496283,
+            "support": 9711
+          },
+          "Probe": {
+            "precision": 0.8534201954397395,
+            "recall": 0.6493184634448576,
+            "f1": 0.7375087966220971,
+            "support": 2421
+          },
+          "R2L": {
+            "precision": 0.986737400530504,
+            "recall": 0.1289428076256499,
+            "f1": 0.22808093194359289,
+            "support": 2885
+          },
+          "U2R": {
+            "precision": 0.75,
+            "recall": 0.26865671641791045,
+            "f1": 0.3956043956043956,
+            "support": 67
+          }
+        },
+        "confusion_matrix": [
+          [
+            6239,
+            1154,
+            67,
+            0,
+            0
+          ],
+          [
+            72,
+            9440,
+            196,
+            1,
+            2
+          ],
+          [
+            166,
+            683,
+            1572,
+            0,
+            0
+          ],
+          [
+            0,
+            2502,
+            7,
+            372,
+            4
+          ],
+          [
+            0,
+            45,
+            0,
+            4,
+            18
+          ]
+        ]
+      }
+    }
+  ],
+  "known_limitations": [
+    "NSL-KDD is a benchmark dataset from 2009 and does not reflect all modern encrypted or cloud attacks.",
+    "KDDTest+ contains 17 attack subtypes absent from KDDTrain+, causing severe domain shift for R2L and U2R.",
+    "U2R has only 52 total training examples in KDDTrain+, limiting recall even with class weights or SMOTE.",
+    "This platform classifies uploaded or simulated connection records only; it does not capture live packets or block traffic automatically."
+  ]
+}

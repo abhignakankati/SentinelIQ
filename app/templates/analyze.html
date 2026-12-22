@@ -1,0 +1,287 @@
+{% extends "base.html" %}
+{% block title %}Analyze{% endblock %}
+{% block page_title %}Analyze Connection Records{% endblock %}
+
+{% block content %}
+<div class="space-y">
+  <div class="info-banner">
+    Upload NSL-KDD CSV files (41 feature columns, with or without header; optional trailing label/difficulty columns are ignored) or test a single record manually. This platform does not capture live packets.
+  </div>
+
+  <div class="soc-card">
+    <div class="tabs">
+      <button type="button" class="tab-btn active" id="tabCsvBtn" onclick="switchTab('csv')">
+        <i data-lucide="upload"></i><span>CSV Batch Upload</span>
+      </button>
+      <button type="button" class="tab-btn" id="tabManualBtn" onclick="switchTab('manual')">
+        <i data-lucide="sliders-horizontal"></i><span>Single Record Form</span>
+      </button>
+    </div>
+
+    <div id="analyzeError" class="error-banner" style="display:none;"></div>
+
+    <!-- CSV Upload Tab -->
+    <div id="csvTab">
+      <form id="csvForm" class="space-y">
+        <div style="border:1px dashed var(--border-strong);border-radius:10px;padding:24px;text-align:center;">
+          <i data-lucide="file-spreadsheet" style="width:28px;height:28px;color:var(--accent);margin-bottom:8px;"></i>
+          <div style="font-weight:600;margin-bottom:4px;">Select an NSL-KDD CSV or TXT file (max 5 MB / 5,000 rows)</div>
+          <div style="font-size:12px;color:var(--text-muted);margin-bottom:14px;">
+            Demo files are available in <code class="font-mono">sample_data/</code>
+          </div>
+          <input type="file" id="csvFileInput" accept=".csv,.txt" class="input" style="max-width:380px;margin:0 auto;" required />
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <button type="submit" class="btn btn-accent" id="csvSubmitBtn">
+            <i data-lucide="play"></i><span>Analyze CSV</span>
+          </button>
+          <span id="csvLoading" style="display:none;font-size:13px;color:var(--text-muted);">
+            <span class="spinner"></span>Validating and scoring records...
+          </span>
+        </div>
+      </form>
+
+      <div id="csvSummary" style="display:none;margin-top:20px;">
+        <div class="grid-3" style="margin-bottom:14px;">
+          <div class="soc-card" style="padding:14px;">
+            <div class="kpi-label">Records Processed</div>
+            <div class="kpi-value font-mono" id="csvTotalCount" style="font-size:22px;">0</div>
+          </div>
+          <div class="soc-card" style="padding:14px;">
+            <div class="kpi-label">Alerts Created</div>
+            <div class="kpi-value font-mono" id="csvAlertCount" style="font-size:22px;color:var(--high);">0</div>
+          </div>
+          <div class="soc-card" style="padding:14px;">
+            <div class="kpi-label">Normal Records</div>
+            <div class="kpi-value font-mono" id="csvNormalCount" style="font-size:22px;color:var(--low);">0</div>
+          </div>
+        </div>
+        <div id="csvTruncNote" style="display:none;font-size:12px;color:var(--text-muted);margin-bottom:8px;">
+          Preview shows the first 200 rows. All alerts were saved to the Alerts queue.
+        </div>
+        <div class="table-wrap">
+          <table class="soc-table">
+            <thead>
+              <tr>
+                <th>Row</th>
+                <th>Protocol</th>
+                <th>Service</th>
+                <th>Flag</th>
+                <th>Bytes (Src / Dst)</th>
+                <th>Predicted Class</th>
+                <th>Confidence</th>
+                <th>Risk</th>
+                <th>Alert</th>
+              </tr>
+            </thead>
+            <tbody id="csvResultsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Manual Record Tab -->
+    <div id="manualTab" style="display:none;">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px;">
+        <span style="font-size:12.5px;color:var(--text-muted);font-weight:600;">Load preset example:</span>
+        {% for key, preset in presets.items() %}
+          <button type="button" class="btn btn-sm" onclick="applyPreset('{{ key }}')" title="{{ preset.description }}">
+            <i data-lucide="sparkles"></i><span>{{ preset.name }}</span>
+          </button>
+        {% endfor %}
+      </div>
+
+      <form id="manualForm">
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-bottom:16px;">
+          {% for col in feature_columns %}
+          <div>
+            <label class="label" for="f_{{ col }}" title="{{ feature_descriptions.get(col, '') }}">{{ col }}</label>
+            <input
+              class="input font-mono"
+              id="f_{{ col }}"
+              name="{{ col }}"
+              type="{% if col in categorical_columns %}text{% else %}number{% endif %}"
+              {% if col not in categorical_columns %}step="any"{% endif %}
+              required
+              placeholder="{{ 'text' if col in categorical_columns else '0' }}"
+            />
+          </div>
+          {% endfor %}
+        </div>
+
+        <div style="display:flex;align-items:center;gap:10px;">
+          <button type="submit" class="btn btn-accent" id="manualSubmitBtn">
+            <i data-lucide="scan-search"></i><span>Classify Record</span>
+          </button>
+          <span id="manualLoading" style="display:none;font-size:13px;color:var(--text-muted);">
+            <span class="spinner"></span>Running classification and SHAP explanation...
+          </span>
+        </div>
+      </form>
+
+      <div id="manualResult" style="display:none;margin-top:20px;" class="soc-card">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
+          <div>
+            <div class="kpi-label">Prediction Result</div>
+            <div style="font-size:22px;font-weight:700;" id="manualPredClass">-</div>
+            <div style="font-size:12.5px;color:var(--text-muted);" id="manualDesc"></div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <span class="font-mono" id="manualConfidence" style="font-size:16px;font-weight:600;"></span>
+            <span id="manualRiskBadge"></span>
+            <span id="manualAnomalyBadge"></span>
+            <a id="manualAlertLink" href="#" class="btn btn-sm" style="display:none;">Open Alert Detail</a>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-top:14px;">
+          <div>
+            <h3 class="soc-card-title" style="margin-bottom:8px;"><i data-lucide="lightbulb"></i> Top 5 SHAP Explanations</h3>
+            <ul id="manualShapList" style="margin:0;padding-left:18px;font-size:13px;" class="space-y"></ul>
+          </div>
+          <div>
+            <h3 class="soc-card-title" style="margin-bottom:8px;"><i data-lucide="clipboard-check"></i> Recommended Actions (Advice Only)</h3>
+            <ul id="manualActionsList" style="margin:0;padding-left:18px;font-size:13px;color:var(--text-muted);" class="space-y"></ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="soc-card" style="padding:14px;font-size:12.5px;color:var(--text-muted);">
+    <strong style="color:var(--text);">Risk ranking rule:</strong> {{ risk_rule }}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const PRESETS = {{ presets | tojson }};
+const FEATURE_COLS = {{ feature_columns | tojson }};
+
+function switchTab(tab) {
+  document.getElementById("analyzeError").style.display = "none";
+  const isCsv = tab === "csv";
+  document.getElementById("csvTab").style.display = isCsv ? "block" : "none";
+  document.getElementById("manualTab").style.display = isCsv ? "none" : "block";
+  document.getElementById("tabCsvBtn").classList.toggle("active", isCsv);
+  document.getElementById("tabManualBtn").classList.toggle("active", !isCsv);
+}
+
+function applyPreset(key) {
+  const preset = PRESETS[key];
+  if (!preset || !preset.data) return;
+  FEATURE_COLS.forEach(col => {
+    const el = document.getElementById("f_" + col);
+    if (el && preset.data[col] !== undefined) el.value = preset.data[col];
+  });
+}
+
+document.getElementById("csvForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const errBox = document.getElementById("analyzeError");
+  errBox.style.display = "none";
+  const fileInput = document.getElementById("csvFileInput");
+  if (!fileInput.files || !fileInput.files.length) {
+    errBox.textContent = "Please choose a CSV file first.";
+    errBox.style.display = "block";
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("file", fileInput.files[0]);
+
+  const btn = document.getElementById("csvSubmitBtn");
+  const loading = document.getElementById("csvLoading");
+  btn.disabled = true;
+  loading.style.display = "inline";
+
+  try {
+    const data = await SentinelIQ.apiFetch("/api/analyze/csv", { method: "POST", body: formData });
+    document.getElementById("csvSummary").style.display = "block";
+    document.getElementById("csvTotalCount").textContent = data.total_records.toLocaleString();
+    document.getElementById("csvAlertCount").textContent = data.alerts_created.toLocaleString();
+    document.getElementById("csvNormalCount").textContent = data.normal_records.toLocaleString();
+    document.getElementById("csvTruncNote").style.display = data.truncated_preview ? "block" : "none";
+
+    document.getElementById("csvResultsBody").innerHTML = data.results.map(r => `
+      <tr>
+        <td class="font-mono">${r.record_index}</td>
+        <td class="font-mono">${SentinelIQ.escapeHtml(r.protocol_type)}</td>
+        <td class="font-mono">${SentinelIQ.escapeHtml(r.service)}</td>
+        <td class="font-mono">${SentinelIQ.escapeHtml(r.flag)}</td>
+        <td class="font-mono">${Number(r.src_bytes).toLocaleString()} / ${Number(r.dst_bytes).toLocaleString()}</td>
+        <td><strong>${SentinelIQ.escapeHtml(r.predicted_class)}</strong>${r.is_anomaly ? ' <span class="badge badge-medium">Suspicious / unknown</span>' : ''}</td>
+        <td class="font-mono">${SentinelIQ.formatPct(r.confidence)}</td>
+        <td>${SentinelIQ.riskBadge(r.risk_level)}</td>
+        <td>${r.alert_id ? `<a href="/alerts/${r.alert_id}" class="btn btn-sm">#${r.alert_id}</a>` : '<span style="color:var(--text-subtle);">—</span>'}</td>
+      </tr>
+    `).join("");
+  } catch (err) {
+    errBox.textContent = err.message;
+    errBox.style.display = "block";
+  } finally {
+    btn.disabled = false;
+    loading.style.display = "none";
+  }
+});
+
+document.getElementById("manualForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const errBox = document.getElementById("analyzeError");
+  errBox.style.display = "none";
+
+  const payload = {};
+  FEATURE_COLS.forEach(col => {
+    payload[col] = document.getElementById("f_" + col).value;
+  });
+
+  const btn = document.getElementById("manualSubmitBtn");
+  const loading = document.getElementById("manualLoading");
+  btn.disabled = true;
+  loading.style.display = "inline";
+
+  try {
+    const data = await SentinelIQ.apiFetch("/api/analyze/manual", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+
+    document.getElementById("manualResult").style.display = "block";
+    document.getElementById("manualPredClass").textContent = data.predicted_class;
+    document.getElementById("manualDesc").textContent = data.description;
+    document.getElementById("manualConfidence").textContent = SentinelIQ.formatPct(data.confidence);
+    document.getElementById("manualRiskBadge").innerHTML = SentinelIQ.riskBadge(data.risk_level);
+    document.getElementById("manualAnomalyBadge").innerHTML = data.is_anomaly
+      ? '<span class="badge badge-medium">Suspicious / unknown</span>'
+      : '';
+
+    const link = document.getElementById("manualAlertLink");
+    if (data.alert_id) {
+      link.href = `/alerts/${data.alert_id}`;
+      link.style.display = "inline-flex";
+    } else {
+      link.style.display = "none";
+    }
+
+    const shapList = document.getElementById("manualShapList");
+    shapList.innerHTML = (data.shap_explanation && data.shap_explanation.length)
+      ? data.shap_explanation.map(s => `<li>${SentinelIQ.escapeHtml(s.plain_english)}</li>`).join("")
+      : `<li style="color:var(--text-muted);">SHAP explanation unavailable for this record.</li>`;
+
+    document.getElementById("manualActionsList").innerHTML = (data.recommended_actions || [])
+      .map(a => `<li>${SentinelIQ.escapeHtml(a)}</li>`).join("");
+  } catch (err) {
+    errBox.textContent = err.message;
+    errBox.style.display = "block";
+  } finally {
+    btn.disabled = false;
+    loading.style.display = "none";
+  }
+});
+
+// Pre-fill first preset for quick exploration
+document.addEventListener("DOMContentLoaded", () => applyPreset("normal_http"));
+</script>
+{% endblock %}

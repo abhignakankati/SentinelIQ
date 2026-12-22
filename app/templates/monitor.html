@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+{% block title %}Live Monitor (Simulation){% endblock %}
+{% block page_title %}Live Monitor — Simulation{% endblock %}
+
+{% block content %}
+<div class="space-y">
+  <div class="info-banner" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+    <div>
+      <strong><span class="badge badge-accent">Simulation</span> Traffic Replay Mode:</strong>
+      Streams historical records from <code class="font-mono">KDDTest+</code> at a chosen interval to simulate triage load. Not live packet capture. Ground truth is shown <em>only</em> in this simulation view.
+    </div>
+    <span class="font-mono" id="simStatusBadge" class="badge badge-neutral">Paused</span>
+  </div>
+
+  <div id="monitorError" class="error-banner" style="display:none;"></div>
+
+  <div class="soc-card">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+        <button type="button" class="btn btn-accent" id="toggleSimBtn" onclick="toggleSimulation()">
+          <i data-lucide="play"></i><span>Start Simulation</span>
+        </button>
+        <button type="button" class="btn" onclick="stepSimulation()">
+          <i data-lucide="step-forward"></i><span>Send 1 Event</span>
+        </button>
+        <label style="font-size:12.5px;color:var(--text-muted);display:flex;align-items:center;gap:6px;">
+          Interval:
+          <select id="simSpeed" class="select" style="width:120px;padding:6px 8px;">
+            <option value="2000">2.0 sec</option>
+            <option value="1200" selected>1.2 sec</option>
+            <option value="600">0.6 sec</option>
+          </select>
+        </label>
+      </div>
+
+      <div style="display:flex;gap:18px;font-size:13px;">
+        <span>Events: <strong class="font-mono" id="simTotal">0</strong></span>
+        <span>Threats: <strong class="font-mono" id="simThreats" style="color:var(--high);">0</strong></span>
+        <span>Matched Ground Truth: <strong class="font-mono" id="simCorrect" style="color:var(--low);">0%</strong></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="soc-card">
+    <div class="soc-card-header">
+      <h2 class="soc-card-title"><i data-lucide="activity"></i> Rolling Prediction Confidence (Simulation Stream)</h2>
+    </div>
+    <div class="chart-box"><canvas id="simChart"></canvas></div>
+  </div>
+
+  <div class="soc-card">
+    <div class="soc-card-header">
+      <h2 class="soc-card-title"><i data-lucide="list"></i> Simulated Event Feed</h2>
+    </div>
+    <div id="simEmpty" class="state-box">Press "Start Simulation" or "Send 1 Event" to replay records from KDDTest+.</div>
+    <div class="table-wrap" id="simTableWrap" style="display:none;">
+      <table class="soc-table">
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Sample</th>
+            <th>Proto / Service / Flag</th>
+            <th>Predicted Class</th>
+            <th>Ground Truth (Simulation)</th>
+            <th>Confidence</th>
+            <th>Risk</th>
+            <th>Alert</th>
+          </tr>
+        </thead>
+        <tbody id="simFeedBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let simTimer = null;
+let simRunning = false;
+let simChart = null;
+let simEvents = [];
+let totalCount = 0;
+let threatCount = 0;
+let correctCount = 0;
+
+function initSimChart() {
+  const colors = SentinelIQ.chartColors();
+  if (simChart) simChart.destroy();
+  simChart = new Chart(document.getElementById("simChart"), {
+    type: "line",
+    data: {
+      labels: [],
+      datasets: [{
+        label: "Confidence (%)",
+        data: [],
+        borderColor: colors.accent,
+        backgroundColor: "rgba(34,211,238,0.14)",
+        fill: true,
+        tension: 0.25,
+        pointRadius: 4,
+        pointBackgroundColor: []
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      scales: {
+        x: { ticks: { color: colors.text }, grid: { color: colors.grid } },
+        y: { min: 0, max: 100, ticks: { color: colors.text }, grid: { color: colors.grid } }
+      },
+      plugins: { legend: { labels: { color: colors.text } } }
+    }
+  });
+}
+
+async function stepSimulation() {
+  const errBox = document.getElementById("monitorError");
+  errBox.style.display = "none";
+  try {
+    const data = await SentinelIQ.apiFetch("/api/simulation/next", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({})
+    });
+
+    totalCount += 1;
+    if (data.predicted_class !== "Normal" || data.is_anomaly) threatCount += 1;
+    if (data.correct) correctCount += 1;
+
+    document.getElementById("simTotal").textContent = totalCount;
+    document.getElementById("simThreats").textContent = threatCount;
+    document.getElementById("simCorrect").textContent = Math.round((correctCount / totalCount) * 100) + "%";
+
+    const colors = SentinelIQ.chartColors();
+    const ptColor =
+      data.risk_level === "Critical" ? colors.critical :
+      data.risk_level === "High" ? colors.high :
+      data.risk_level === "Medium" ? colors.medium : colors.low;
+
+    const lbl = new Date(data.timestamp).toLocaleTimeString();
+    simChart.data.labels.push(lbl);
+    simChart.data.datasets[0].data.push(Number((data.confidence * 100).toFixed(1)));
+    simChart.data.datasets[0].pointBackgroundColor.push(ptColor);
+    if (simChart.data.labels.length > 25) {
+      simChart.data.labels.shift();
+      simChart.data.datasets[0].data.shift();
+      simChart.data.datasets[0].pointBackgroundColor.shift();
+    }
+    simChart.update();
+
+    document.getElementById("simEmpty").style.display = "none";
+    document.getElementById("simTableWrap").style.display = "block";
+    simEvents.unshift(data);
+    if (simEvents.length > 30) simEvents.pop();
+
+    document.getElementById("simFeedBody").innerHTML = simEvents.map(ev => `
+      <tr>
+        <td class="font-mono" style="font-size:12px;">${new Date(ev.timestamp).toLocaleTimeString()}</td>
+        <td class="font-mono">#${ev.sample_id}</td>
+        <td class="font-mono" style="font-size:12px;">${SentinelIQ.escapeHtml(ev.protocol_type)} / ${SentinelIQ.escapeHtml(ev.service)} / ${SentinelIQ.escapeHtml(ev.flag)}</td>
+        <td><strong>${SentinelIQ.escapeHtml(ev.predicted_class)}</strong>${ev.is_anomaly ? ' <span class="badge badge-medium">Suspicious</span>' : ''}</td>
+        <td><span class="badge ${ev.correct ? 'badge-low' : 'badge-critical'}">${SentinelIQ.escapeHtml(ev.ground_truth)} ${ev.correct ? '(match)' : '(miss)'}</span></td>
+        <td class="font-mono">${SentinelIQ.formatPct(ev.confidence)}</td>
+        <td>${SentinelIQ.riskBadge(ev.risk_level)}</td>
+        <td>${ev.alert_id ? `<a href="/alerts/${ev.alert_id}" class="btn btn-sm">#${ev.alert_id}</a>` : '<span style="color:var(--text-subtle);">—</span>'}</td>
+      </tr>
+    `).join("");
+  } catch (err) {
+    errBox.textContent = err.message;
+    errBox.style.display = "block";
+    if (simRunning) toggleSimulation();
+  }
+}
+
+function toggleSimulation() {
+  const btn = document.getElementById("toggleSimBtn");
+  const status = document.getElementById("simStatusBadge");
+  if (simRunning) {
+    clearInterval(simTimer);
+    simTimer = null;
+    simRunning = false;
+    btn.innerHTML = '<i data-lucide="play"></i><span>Start Simulation</span>';
+    status.textContent = "Paused";
+  } else {
+    simRunning = true;
+    const ms = Number(document.getElementById("simSpeed").value);
+    btn.innerHTML = '<i data-lucide="pause"></i><span>Pause Simulation</span>';
+    status.textContent = "Running (Simulation)";
+    stepSimulation();
+    simTimer = setInterval(stepSimulation, ms);
+  }
+  SentinelIQ.refreshIcons();
+}
+
+document.getElementById("simSpeed").addEventListener("change", () => {
+  if (simRunning) {
+    clearInterval(simTimer);
+    simTimer = setInterval(stepSimulation, Number(document.getElementById("simSpeed").value));
+  }
+});
+
+window.addEventListener("sentineliq:theme-change", initSimChart);
+document.addEventListener("DOMContentLoaded", initSimChart);
+</script>
+{% endblock %}

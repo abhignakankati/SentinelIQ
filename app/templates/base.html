@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}SentinelIQ{% endblock %} — Intrusion Detection &amp; Alert Triage</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { corePlugins: { preflight: false } };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/sentineliq.css') }}" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a href="{{ url_for('pages.overview') }}" class="sidebar-brand">
+        <span class="brand-mark"><i data-lucide="shield-alert"></i></span>
+        <span>
+          <span class="brand-title">SentinelIQ</span>
+          <span class="brand-sub">Alert Triage Platform</span>
+        </span>
+      </a>
+
+      <nav class="sidebar-nav" aria-label="Main navigation">
+        <div class="nav-section-label">Operations</div>
+        <a href="{{ url_for('pages.overview') }}" class="nav-link {% if active_page == 'overview' %}active{% endif %}">
+          <i data-lucide="layout-dashboard"></i><span>Overview</span>
+        </a>
+        <a href="{{ url_for('pages.analyze') }}" class="nav-link {% if active_page == 'analyze' %}active{% endif %}">
+          <i data-lucide="file-scan"></i><span>Analyze</span>
+        </a>
+        <a href="{{ url_for('pages.monitor') }}" class="nav-link {% if active_page == 'monitor' %}active{% endif %}">
+          <i data-lucide="activity"></i><span>Live Monitor</span>
+        </a>
+        <a href="{{ url_for('pages.alerts') }}" class="nav-link {% if active_page == 'alerts' %}active{% endif %}">
+          <i data-lucide="bell-ring"></i><span>Alerts</span>
+        </a>
+
+        <div class="nav-section-label">Insights</div>
+        <a href="{{ url_for('pages.analytics') }}" class="nav-link {% if active_page == 'analytics' %}active{% endif %}">
+          <i data-lucide="bar-chart-3"></i><span>Analytics</span>
+        </a>
+        <a href="{{ url_for('pages.performance') }}" class="nav-link {% if active_page == 'performance' %}active{% endif %}">
+          <i data-lucide="cpu"></i><span>Model Performance</span>
+        </a>
+        <a href="{{ url_for('pages.about') }}" class="nav-link {% if active_page == 'about' %}active{% endif %}">
+          <i data-lucide="info"></i><span>About</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        NSL-KDD record triage only. No live packet capture or automatic blocking.
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="btn btn-sm mobile-menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')" aria-label="Toggle navigation">
+            <i data-lucide="menu"></i>
+          </button>
+          <h1 class="topbar-title">{% block page_title %}Overview{% endblock %}</h1>
+        </div>
+
+        <div class="topbar-right">
+          <button type="button" class="btn btn-sm" onclick="SentinelIQ.toggleTheme()" aria-label="Toggle color theme">
+            <i data-lucide="sun-moon"></i>
+            <span id="themeToggleLabel">Light</span>
+          </button>
+
+          {% if current_user.is_authenticated %}
+          <span class="badge badge-neutral" title="Signed-in account">
+            <i data-lucide="user" style="width:13px;height:13px;"></i>
+            <span>{{ current_user.username }} ({{ current_user.role }})</span>
+          </span>
+          <form method="post" action="{{ url_for('auth.logout') }}" style="margin:0;">
+            <button type="submit" class="btn btn-sm">
+              <i data-lucide="log-out"></i>
+              <span>Sign out</span>
+            </button>
+          </form>
+          {% endif %}
+        </div>
+      </header>
+
+      <main class="content">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/sentineliq.js') }}"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      SentinelIQ.refreshIcons();
+    });
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
