@@ -152,3 +152,20 @@ def test_demo_mode_only_shows_generated_credentials(monkeypatch, capsys):
     generated = re.search(r"password for analyst: (\S+)", capsys.readouterr().err)[1]
     page = demo.test_client().get("/login").text
     assert generated in page and admin not in page
+
+
+@pytest.mark.parametrize("role", ["admin", "analyst"])
+def test_expired_session_on_write_requests_reauthentication(app, role):
+    client = app.test_client()
+    response = client.post("/login", data={
+        "username": role, "password": os.environ[f"SENTINELIQ_{role.upper()}_PASSWORD"],
+        "csrf_token": token(client.get("/login")),
+    })
+    assert response.status_code == 302
+    stale = token(client.get("/analyze"))
+    client.delete_cookie(app.config["SESSION_COOKIE_NAME"])
+    response = client.post("/api/analyze/manual", json={}, headers={"X-CSRFToken": stale})
+    assert response.status_code == 401
+    assert response.json["error"]
+    assert client.get("/api/overview").status_code == 401
+    assert client.get("/alerts").location.startswith("/login")

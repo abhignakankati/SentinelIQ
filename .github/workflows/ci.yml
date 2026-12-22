@@ -26,4 +26,15 @@ jobs:
       - name: Train and evaluate
         run: python -u train_model.py
       - name: Run regression tests
-        run: python -m pytest -q
+        shell: bash
+        run: |
+          # Keep pytest's exit status and expose failed test names in the job summary.
+          set -o pipefail
+          python -m pytest -q --tb=short | tee "$RUNNER_TEMP/pytest.log" || {
+            while read -r status test_name rest; do
+              if [[ "$status" == FAILED || "$status" == ERROR ]]; then
+                echo "::error file=${test_name%%::*}::$test_name"
+              fi
+            done < "$RUNNER_TEMP/pytest.log"
+            exit 1
+          }

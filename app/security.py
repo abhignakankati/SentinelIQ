@@ -9,6 +9,7 @@ from pathlib import Path
 
 from flask import jsonify, render_template, request, session
 from flask.sessions import SecureCookieSessionInterface
+from flask_login import current_user
 
 
 def local_secret(instance: Path) -> str:
@@ -83,6 +84,9 @@ def init_security(app):
     def verify_csrf():
         if request.method in ("GET", "HEAD", "OPTIONS") or request.url_rule is None:
             return
+        # An expired session also loses its CSRF token. Let the UI request login.
+        if request.path.startswith("/api/") and not current_user.is_authenticated:
+            return app.login_manager.unauthorized()
         expected = session.get("_csrf")
         supplied = request.headers.get("X-CSRFToken") or request.form.get("csrf_token", "")
         if expected and supplied.isascii() and secrets.compare_digest(expected, supplied):
