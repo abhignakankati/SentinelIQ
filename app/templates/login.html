@@ -49,8 +49,18 @@
       {% if registering %}
       <small id="passwordHint">Use at least 8 characters, up to 128.</small>
       <label>Confirm password<input type="password" name="confirm" minlength="8" maxlength="128" autocomplete="new-password" required placeholder="Repeat your password"></label>
-      {% if invite_required %}
-      <label>Invitation code<input type="password" name="invitation" autocomplete="off" required placeholder="Enter workspace code"></label>
+      {% if optional_invite and not show_invite %}
+      <small>Your account will have a private workspace.</small>
+      {% endif %}
+      {% if show_invite %}
+      <label>Invitation code{% if optional_invite %} (optional){% endif %}
+        <input type="password" name="invitation" autocomplete="off"
+               {% if optional_invite %}aria-describedby="inviteHint"{% else %}required{% endif %}
+               placeholder="{{ 'Leave blank for a private workspace' if optional_invite else 'Enter workspace code' }}">
+      </label>
+      {% if optional_invite %}
+      <small id="inviteHint">Leave blank for your own private workspace. Enter a valid code to join the shared workspace.</small>
+      {% endif %}
       {% endif %}
       {% else %}
       <a class="link recovery-link" href="{{ url_for('auth.forgot_password') }}">Forgot password?</a>

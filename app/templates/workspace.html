@@ -37,7 +37,7 @@
   </nav>
   <div class="profile">
     <span class="avatar">{{ current_user.username[:2]|upper }}</span>
-    <div><strong>{{ current_user.username }}</strong><small>{{ current_user.role }}</small></div>
+    <div><strong>{{ current_user.username }}</strong><small>{{ current_user.role }} · {{ "Private" if current_user.private_workspace else "Shared" }}</small></div>
   </div>
 </aside>
 <div id="shade" hidden></div>

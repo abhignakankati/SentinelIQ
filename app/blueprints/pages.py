@@ -5,8 +5,7 @@ from pathlib import Path
 from flask import Blueprint, abort, render_template, send_file
 from flask_login import login_required
 
-from app.extensions import db
-from app.models import Alert
+from app.services.workspaces import visible_alert
 from app.services.ml_service import ml_service
 from app.services.labeled_csv import MAX_LABELED_ROWS
 from app.services.validation import MAX_FILE_BYTES, MAX_UPLOAD_ROWS
@@ -73,7 +72,7 @@ def alerts():
 @pages_bp.route("/alerts/<int:alert_id>")
 @login_required
 def alert_detail(alert_id: int):
-    alert = db.session.get(Alert, alert_id)
+    alert = visible_alert(alert_id)
     if alert is None:
         abort(404)
     return render_template(

@@ -11,7 +11,7 @@ from flask_login import current_user, login_required, login_user, logout_user
 from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
-from app.models import FirebaseIdentity, User
+from app.models import FirebaseIdentity, PrivateWorkspace, User
 from app.services import firebase_auth as firebase
 
 auth_bp = Blueprint("auth", __name__)
@@ -101,13 +101,15 @@ def register():
     if not _registration_enabled():
         abort(404)
     code = current_app.config["REGISTRATION_CODE"]
+    optional = bool(current_app.config.get("FIREBASE_WEB_API_KEY"))
     username = request.form.get("username", "").strip()
 
     def form(message=None, status=200):
         if message:
             flash(message, "error")
         return render_template("login.html", registering=True, username=username,
-                               invite_required=bool(code), email=request.form.get("email", "")), status
+                               show_invite=bool(code), optional_invite=optional,
+                               email=request.form.get("email", "")), status
 
     if request.method == "GET":
         return form()
@@ -115,7 +117,11 @@ def register():
     if retry:
         return (*form(f"Too many attempts. Try again in {retry} seconds.", 429),
                 {"Retry-After": str(retry)})
-    if code and not secrets.compare_digest(code.encode(), request.form.get("invitation", "").encode()):
+    invitation = request.form.get("invitation", "")
+    private = optional and (not code or not invitation.strip())
+    if code and not private and not secrets.compare_digest(code.encode(), invitation.encode()):
+        if optional:
+            return form("Invalid invitation. Check your code or leave it blank for a private workspace.", 403)
         return form("Enter a valid workspace invitation code.", 403)
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{2,63}", username):
         return form("Use 3 to 64 letters, numbers, dots, underscores or hyphens. Start with a letter or number.", 400)
@@ -130,6 +136,8 @@ def register():
     if _find_user(username):
         return form(taken, 409)
     user = User(username=username, full_name=username, role="Analyst")
+    if private:
+        user.private_workspace = PrivateWorkspace()
     token = None
     if current_app.config.get("FIREBASE_WEB_API_KEY"):
         email = request.form.get("email", "").strip().lower()

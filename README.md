@@ -49,7 +49,9 @@ The raw splits are in `dataset/raw/`. Preprocessing checks the input schema. Tra
 
 For a private server bound to 127.0.0.1, set `SENTINELIQ_LOCAL_REGISTRATION=1` before startup. Select **Create account** on the sign-in page. Choose a username and a password of 8 to 128 characters, confirm it and sign in. Registration never grants Admin privileges.
 
-For a hosted workspace, leave local registration off. Set `SENTINELIQ_REGISTRATION_CODE` to a long random secret and share it privately with invited analysts. The code is reusable until rotated or removed and takes precedence over local registration. Analysts can view shared records and update alerts. With both settings unset, registration is disabled.
+For a hosted workspace, leave local registration off. Set SENTINELIQ_REGISTRATION_CODE to a long random secret and share it privately with invited analysts. With Firebase enabled, anyone can leave the invitation blank to create a private workspace. An incorrect code is rejected. A valid code gives access to the shared workspace, including records and alert updates. Without Firebase, the code is mandatory when configured. With both registration settings unset, registration is disabled.
+
+Workspace membership is assigned at registration. Existing users and historical records remain shared. Private analysts see only their own uploads, simulations, alerts, analytics and exports. Shared accounts, including the app Admin, cannot open private alerts. All workspaces use the same server and database. The profile shows Private or Shared.
 
 ## Firebase Authentication and recovery
 

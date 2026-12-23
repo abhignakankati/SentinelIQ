@@ -32,6 +32,13 @@ class FirebaseIdentity(db.Model):
     email = db.Column(db.String(254), unique=True, nullable=False)
 
 
+class PrivateWorkspace(db.Model):
+    """Only private accounts have a row. Existing accounts remain shared."""
+    __tablename__ = "private_workspaces"
+
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), primary_key=True)
+
+
 class User(UserMixin, db.Model):
     __tablename__ = "users"
 
@@ -42,6 +49,7 @@ class User(UserMixin, db.Model):
     role = db.Column(db.String(20), nullable=False, default="Analyst")
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
 
+    private_workspace = db.relationship("PrivateWorkspace", uselist=False, cascade="all, delete-orphan")
     firebase = db.relationship("FirebaseIdentity", uselist=False, cascade="all, delete-orphan")
 
     def set_password(self, raw_password: str) -> None:
