@@ -3,7 +3,7 @@
 {% set page_script = 'analyze' %}
 {% block title %}Analyze{% endblock %}
 {% block content %}
-{% call heading('Analyze records','Classify NSL-KDD connections and send flagged records to triage.') %}
+{% call heading('Analyze records','Classify NSL-KDD connections or explore labeled IP and traffic reports.') %}
   <a class="secondary" href="{{ url_for('pages.sample_csv') }}" download>{{ icon('download') }}Sample CSV</a>
 {% endcall %}
 <div class="stack">
@@ -13,21 +13,22 @@
   </div>
   <div id="csvPanel" class="split">
     <form id="csvForm" class="panel block stack">
-      <h2>{{ icon('file-up') }}Upload connection records</h2>
+      <h2>{{ icon('file-up') }}Upload a dataset</h2>
       <label for="csvFileInput" id="drop" class="stack">
         <input type="file" name="file" id="csvFileInput" accept=".csv,.txt" required>
         {{ icon('cloud-upload') }}<strong id="filename">Drop a CSV or TXT file here</strong>
-        <span id="filesize">Up to {{ upload_mb }} MB · {{ '{:,}'.format(upload_limit) }} records</span>
+        <span id="filesize">Up to {{ upload_mb }} MB · {{ '{:,}'.format(labeled_limit) }} labeled rows or {{ '{:,}'.format(upload_limit) }} NSL-KDD rows</span>
         <span class="secondary">Browse files</span>
       </label>
       <button id="csvSubmitBtn" class="action">{{ icon('scan-line') }} Analyze file</button>
     </form>
-    {% call panel('File requirements','list-checks') %}
+    {% call panel('Supported datasets','list-checks') %}
       <ul class="steps">
-        <li><strong>Use NSL-KDD columns</strong><p>Include all {{ feature_columns|length }} features. Use the sample file for the column names and order.</p></li>
-        <li><strong>Check the values</strong><p>Provide a protocol, service and flag for every row. All other features must be numeric.</p></li>
-        <li><strong>Save as UTF-8</strong><p>Separate values with commas. Leave no required fields blank.</p></li>
+        <li><strong>NSL-KDD predictions</strong><p>Use all {{ feature_columns|length }} features from the sample CSV. Flagged connections create alerts.</p></li>
+        <li><strong>IP reputation reports</strong><p>Review supplied abuse scores, risk levels and countries in files like cyber_dataset.csv.</p></li>
+        <li><strong>Labeled traffic</strong><p>Explore attack types, protocols and endpoints in files like cybersecurity.csv.</p></li>
       </ul>
+      <p>Use comma-separated UTF-8 files. Labeled reports are summarized without creating alerts.</p>
     {% endcall %}
   </div>
   <form class="panel block stack" id="manualForm" hidden>

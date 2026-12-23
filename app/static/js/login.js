@@ -5,7 +5,7 @@ const login = document.getElementById("login");
 if (login) {
   const reveal = document.getElementById("reveal");
   const password = document.getElementById("password");
-  reveal.addEventListener("click", () => {
+  reveal?.addEventListener("click", () => {
     password.type = password.type === "password" ? "text" : "password";
     reveal.setAttribute("aria-label", password.type === "text" ? "Hide password" : "Show password");
     reveal.setAttribute("aria-pressed", String(password.type === "text"));

@@ -291,6 +291,9 @@ def analyze_csv():
     except ValidationError as exc:
         return jsonify({"error": str(exc)}), 400
 
+    if isinstance(clean_df, dict):
+        return jsonify(clean_df), 200, {"Cache-Control": "no-store"}
+
     results = ml_service.predict_dataframe(clean_df)
 
     threat_count = sum(1 for r in results if r["predicted_class"] != "Normal" or r["is_anomaly"])

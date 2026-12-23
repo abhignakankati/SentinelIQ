@@ -23,6 +23,15 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class FirebaseIdentity(db.Model):
+    """Separate table so existing SQLite user records and foreign keys stay intact."""
+    __tablename__ = "firebase_identities"
+
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), primary_key=True)
+    uid = db.Column(db.String(128), unique=True, nullable=False)
+    email = db.Column(db.String(254), unique=True, nullable=False)
+
+
 class User(UserMixin, db.Model):
     __tablename__ = "users"
 
@@ -32,6 +41,8 @@ class User(UserMixin, db.Model):
     password_hash = db.Column(db.String(256), nullable=False)
     role = db.Column(db.String(20), nullable=False, default="Analyst")
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
+
+    firebase = db.relationship("FirebaseIdentity", uselist=False, cascade="all, delete-orphan")
 
     def set_password(self, raw_password: str) -> None:
         self.password_hash = generate_password_hash(raw_password)

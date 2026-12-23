@@ -63,11 +63,14 @@ def create_app(test_config: dict | None = None) -> Flask:
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.environ.get("SENTINELIQ_SECURE_COOKIES") == "1",
+        FIREBASE_WEB_API_KEY=os.environ.get("FIREBASE_WEB_API_KEY"),
         LOCAL_REGISTRATION=os.environ.get("SENTINELIQ_LOCAL_REGISTRATION") == "1",
         REGISTRATION_CODE=os.environ.get("SENTINELIQ_REGISTRATION_CODE"),
         DEMO=os.environ.get("SENTINELIQ_DEMO") == "1",
     )
     config = flask_app.config
+    if test_config and test_config.get("TESTING"):
+        config["FIREBASE_WEB_API_KEY"] = None
     config.update(test_config or {})
     if flask_app.testing:
         config["SQLALCHEMY_DATABASE_URI"] = (test_config or {}).get(
