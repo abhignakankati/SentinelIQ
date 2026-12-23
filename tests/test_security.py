@@ -16,6 +16,8 @@ from app.models import User
 
 @pytest.fixture
 def app(monkeypatch):
+    monkeypatch.delenv("SENTINELIQ_LOCAL_REGISTRATION", raising=False)
+    monkeypatch.delenv("SENTINELIQ_REGISTRATION_CODE", raising=False)
     monkeypatch.delenv("SENTINELIQ_DEMO", raising=False)
     for role in ("ADMIN", "ANALYST"):
         monkeypatch.setenv(f"SENTINELIQ_{role}_PASSWORD", secrets.token_urlsafe())
@@ -169,3 +171,46 @@ def test_expired_session_on_write_requests_reauthentication(app, role):
     assert response.json["error"]
     assert client.get("/api/overview").status_code == 401
     assert client.get("/alerts").location.startswith("/login")
+
+
+def test_signup_disabled_without_configuration(app):
+    c = app.test_client()
+    assert "/register" not in c.get("/login").text
+    assert c.get("/register").status_code == 404
+
+
+def test_register_local_analyst(app):
+    app.config["LOCAL_REGISTRATION"] = True
+    c = app.test_client()
+    assert "/register" in c.get("/login").text
+    password = secrets.token_urlsafe()
+    data = dict(username="New.User", password=password, confirm=password, role="Admin")
+    assert c.post("/register", data=data).status_code == 400
+    data["csrf_token"] = token(c.get("/register"))
+    assert c.post("/register", data=data, environ_overrides={"REMOTE_ADDR": "192.0.2.5"}).status_code == 404
+    assert c.post("/register", data=dict(data, password="short", confirm="short")).status_code == 400
+    assert c.post("/register", data=dict(data, confirm="wrong")).status_code == 400
+    assert c.post("/register", data=dict(data, username="bad name")).status_code == 400
+    assert c.post("/register", data=data).location == "/login"
+    with app.app_context():
+        user = User.query.filter_by(username="New.User").one()
+        assert user.role == "Analyst" and user.check_password(password)
+        assert password != user.password_hash
+    duplicate = c.post("/register", data=dict(data, username="new.user"))
+    assert duplicate.status_code == 409 and password not in duplicate.text
+    assert c.post("/login", data=data).location == "/"
+    assert c.get("/register").location == "/"
+
+
+def test_invite_required_and_rate_limited(app):
+    invite = secrets.token_urlsafe()
+    app.config.update(REGISTRATION_CODE=invite, LOCAL_REGISTRATION=True)
+    c = app.test_client()
+    password = secrets.token_urlsafe()
+    data = dict(username="invited", password=password, confirm=password, csrf_token=token(c.get("/register")))
+    for _ in range(5):
+        response = c.post("/register", data=data)
+        assert response.status_code == 403 and invite not in response.text
+    assert c.post("/register", data=data).status_code == 429
+    remote = {"REMOTE_ADDR": "192.0.2.5"}
+    assert c.post("/register", data=dict(data, invitation=invite), environ_overrides=remote).status_code == 302

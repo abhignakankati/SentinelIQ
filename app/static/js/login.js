@@ -7,17 +7,19 @@ if (login) {
   const password = document.getElementById("password");
   reveal.addEventListener("click", () => {
     password.type = password.type === "password" ? "text" : "password";
+    reveal.setAttribute("aria-label", password.type === "text" ? "Hide password" : "Show password");
     reveal.setAttribute("aria-pressed", String(password.type === "text"));
   });
   const submit = login.querySelector("[type=submit]");
+  const original = [...submit.childNodes];
   login.addEventListener("submit", () => {
     submit.disabled = true;
-    submit.textContent = "Signing in…";
+    submit.textContent = login.dataset.busy + "...";
   });
   window.addEventListener("pageshow", event => {
     if (event.persisted) {
       submit.disabled = false;
-      submit.textContent = "Sign in";
+      submit.replaceChildren(...original);
     }
   });
 }

@@ -45,6 +45,12 @@ Open [localhost:5000](http://127.0.0.1:5000). On an empty database the server cr
 
 The raw splits are in `dataset/raw/`. Preprocessing checks the input schema. Training writes `models/sentineliq_bundle.joblib` and replaces `models/metrics.json`. The bundle is excluded from Git, so train before testing or scoring. Restart the app after retraining. Only load trusted local joblib files.
 
+## Create an Analyst account
+
+For a private server bound to 127.0.0.1, set `SENTINELIQ_LOCAL_REGISTRATION=1` before startup. Select **Create account** on the sign-in page. Choose a username and a password of 12 to 128 characters, confirm it and sign in. Registration never grants Admin privileges.
+
+For a hosted workspace, leave local registration off. Set `SENTINELIQ_REGISTRATION_CODE` to a long random secret and share it privately with invited analysts. The code is reusable until rotated or removed and takes precedence over local registration. Analysts can view shared records and update alerts. With both settings unset, registration is disabled.
+
 ## Five-minute walkthrough
 
 1. Sign in as **analyst**, open **Analyze** and download **Sample CSV**. Drop it onto the upload area and select **Analyze file**. UTF-8 CSV and TXT files can contain up to 5 MB and 5,000 records. Use the sample's 41 feature columns.
