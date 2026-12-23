@@ -47,9 +47,19 @@ The raw splits are in `dataset/raw/`. Preprocessing checks the input schema. Tra
 
 ## Create an Analyst account
 
-For a private server bound to 127.0.0.1, set `SENTINELIQ_LOCAL_REGISTRATION=1` before startup. Select **Create account** on the sign-in page. Choose a username and a password of 12 to 128 characters, confirm it and sign in. Registration never grants Admin privileges.
+For a private server bound to 127.0.0.1, set `SENTINELIQ_LOCAL_REGISTRATION=1` before startup. Select **Create account** on the sign-in page. Choose a username and a password of 8 to 128 characters, confirm it and sign in. Registration never grants Admin privileges.
 
 For a hosted workspace, leave local registration off. Set `SENTINELIQ_REGISTRATION_CODE` to a long random secret and share it privately with invited analysts. The code is reusable until rotated or removed and takes precedence over local registration. Analysts can view shared records and update alerts. With both settings unset, registration is disabled.
+
+## Firebase Authentication and recovery
+
+Use a dedicated Firebase project. In Authentication, enable Email/Password and set the password policy to Require with a minimum of 8 and a maximum of 128 characters. This policy also applies to Firebase-hosted resets. Register a web app and configure its web API key in the server environment. No service account or browser SDK is required.
+
+When Firebase is configured, new Analysts register a username and email, then verify the email before signing in. The app checks the invitation before contacting Firebase. Flask uses the [Firebase Authentication REST API](https://firebase.google.com/docs/reference/rest/auth) for sign-up, verification, sign-in and password reset emails. SQLite keeps usernames, roles, email addresses and Firebase IDs. Back up the database and retain the project association across deployments.
+
+Choose **Forgot password?** and enter the registered username or email. Follow the link sent by Firebase. Password changes do not end existing Flask sessions automatically. Sign out on shared devices.
+
+Existing local accounts, including the built-in accounts, retain their local password hashes. They do not have recovery emails. The server operator can run `python -m flask --app app.app:create_app auth reset-local-password USERNAME` in the same environment and enter a new password twice at the hidden prompts. This command refuses Firebase accounts. Never put passwords on the command line.
 
 ## Analyze labeled CSVs
 
@@ -106,6 +116,7 @@ Set variables in the launching shell before startup. The app reads the process e
 
 | Variable | Behavior when unset or disabled |
 | --- | --- |
+| `FIREBASE_WEB_API_KEY` | Enables Firebase email/password for new registrations. Without this setting, only local accounts can sign in. |
 | `SENTINELIQ_ADMIN_PASSWORD`, `SENTINELIQ_ANALYST_PASSWORD` | Random first-run passwords, printed once to the server terminal. |
 | `SENTINELIQ_SECRET_KEY` | Local session key stored in `instance/secret_key` for a persistent database. |
 | `DATABASE_URL` | SQLite at `instance/sentineliq.db`. Use `sqlite:///:memory:` for disposable data. |

@@ -178,3 +178,6 @@ progress {--bar:var(--tone,var(--accent))}
 .report-totals div {border-left:3px solid var(--accent);padding-left:14px;color:var(--secondary);font-size:13px}
 .report-totals strong {display:block;font-size:24px;color:var(--text);margin-bottom:5px}
 #results .bars li {overflow-wrap:anywhere}
+
+.credentials .recovery-link {justify-self:end;font-size:14px}
+.credentials #passwordHint {margin-top:-10px}

@@ -4,13 +4,15 @@ import re
 import secrets
 from urllib.parse import urlparse
 
+import click
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 
 from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
-from app.models import User
+from app.models import FirebaseIdentity, User
+from app.services import firebase_auth as firebase
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -42,8 +44,20 @@ def login():
             flash(f"Too many sign-in attempts. Try again in {retry} seconds.", "error")
             return render_template("login.html", username=username), 429, {"Retry-After": str(retry)}
 
-        user = User.query.filter_by(username=username).first()
-        if user is None or not user.check_password(password):
+        user = _find_user(username)
+        try:
+            valid = user and (firebase.authenticate(user.firebase, password)
+                              if user.firebase else user.check_password(password))
+        except firebase.FirebaseError as exc:
+            if str(exc) == "UNVERIFIED":
+                flash("Verify your email before signing in. We sent a new verification link.", "info")
+                return render_template("login.html", username=username), 403
+            if str(exc) not in {"EMAIL_NOT_FOUND", "INVALID_PASSWORD", "INVALID_LOGIN_CREDENTIALS",
+                                "USER_DISABLED", "INVALID_EMAIL"}:
+                flash("Sign-in is temporarily unavailable. Please try again later.", "error")
+                return render_template("login.html", username=username), 503
+            valid = False
+        if not valid:
             flash("Invalid username or password.", "error")
             return render_template("login.html", username=username), 401
 
@@ -76,7 +90,8 @@ def _registration_enabled():
 
 @auth_bp.context_processor
 def registration_options():
-    return {"can_register": _registration_enabled()}
+    return {"can_register": _registration_enabled(),
+            "firebase_enabled": bool(current_app.config.get("FIREBASE_WEB_API_KEY"))}
 
 
 @auth_bp.route("/register", methods=["GET", "POST"])
@@ -92,7 +107,7 @@ def register():
         if message:
             flash(message, "error")
         return render_template("login.html", registering=True, username=username,
-                               invite_required=bool(code)), status
+                               invite_required=bool(code), email=request.form.get("email", "")), status
 
     if request.method == "GET":
         return form()
@@ -105,20 +120,96 @@ def register():
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{2,63}", username):
         return form("Use 3 to 64 letters, numbers, dots, underscores or hyphens. Start with a letter or number.", 400)
     password = request.form.get("password", "")
-    if not 12 <= len(password) <= 128 or not password.strip():
-        return form("Choose a password with 12 to 128 characters.", 400)
+    if not 8 <= len(password) <= 128 or not password.strip():
+        return form("Choose a password with 8 to 128 characters.", 400)
     if password != request.form.get("confirm"):
         return form("The passwords do not match.", 400)
     taken = "That username is taken. Choose another or sign in."
-    if User.query.filter(db.func.lower(User.username) == username.lower()).first():
+    if username.lower() in {"admin", "analyst"}:
+        return form("This username belongs to a built-in account. Sign in or choose a personal username.", 409)
+    if _find_user(username):
         return form(taken, 409)
     user = User(username=username, full_name=username, role="Analyst")
-    user.set_password(password)
+    token = None
+    if current_app.config.get("FIREBASE_WEB_API_KEY"):
+        email = request.form.get("email", "").strip().lower()
+        if len(email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+            return form("Enter a valid email address for verification and recovery.", 400)
+        try:
+            uid, token = firebase.signup(email, password)
+        except firebase.FirebaseError as exc:
+            if str(exc) in {"EMAIL_EXISTS", "INVALID_EMAIL", "INVALID_LOGIN_CREDENTIALS"}:
+                return form("Cannot register this email. Check the address or try signing in.", 400)
+            if str(exc) in {"WEAK_PASSWORD", "PASSWORD_DOES_NOT_MEET_REQUIREMENTS"}:
+                return form("Choose a stronger password with at least 8 characters.", 400)
+            return form("Registration is temporarily unavailable. Please try again later.", 503)
+        user.firebase = FirebaseIdentity(uid=uid, email=email)
+        user.password_hash = ""  # Firebase credentials are never copied to SQLite.
+    else:
+        user.set_password(password)
     db.session.add(user)
     try:
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
         return form(taken, 409)
-    flash("Account created. Sign in with your new username and password.", "info")
+    if token:
+        try:
+            firebase.verify_email(token)
+            flash("Account created. Check your email and verify the link before signing in.", "info")
+        except firebase.FirebaseError:
+            flash("Account created. Sign in to request another verification email.", "info")
+    else:
+        flash("Account created. Sign in with your new username and password.", "info")
     return redirect(url_for("auth.login"))
+
+
+def _find_user(identifier):
+    if "@" in identifier:
+        return User.query.join(FirebaseIdentity).filter(FirebaseIdentity.email == identifier.lower()).first()
+    return User.query.filter(db.func.lower(User.username) == identifier.lower()).first()
+
+
+@auth_bp.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    if current_user.is_authenticated:
+        return redirect(url_for("pages.overview"))
+
+    def form():
+        return render_template("login.html", recovering=True)
+
+    if request.method == "GET":
+        return form()
+    if not current_app.config.get("FIREBASE_WEB_API_KEY"):
+        return form(), 503
+    retry = current_app.extensions["recovery_limiter"].reserve(request.remote_addr)
+    if retry:
+        flash(f"Too many requests. Try again in {retry} seconds.", "error")
+        return form(), 429, {"Retry-After": str(retry)}
+    identifier = request.form.get("username", "").strip()
+    if not identifier or len(identifier) > 254:
+        flash("Enter your username or recovery email.", "error")
+        return form(), 400
+    user = _find_user(identifier)
+    if user and user.firebase:
+        try:
+            firebase.send_reset(user.firebase.email)
+        except firebase.FirebaseError:
+            current_app.logger.warning("Firebase password reset request failed.")
+    flash("If this account has a recovery email, check your inbox and spam folder for a reset link.", "info")
+    return form()
+
+
+@auth_bp.cli.command("reset-local-password")
+@click.argument("username")
+def reset_local_password(username):
+    """Allow a server operator to recover an existing local account."""
+    user = _find_user(username.strip())
+    if not user or user.firebase:
+        raise click.ClickException("Choose an existing local account. Firebase users reset by email.")
+    password = click.prompt("New password", hide_input=True, confirmation_prompt=True)
+    if not 8 <= len(password) <= 128 or not password.strip():
+        raise click.ClickException("Use 8 to 128 characters.")
+    user.set_password(password)
+    db.session.commit()
+    click.echo("Password updated.")

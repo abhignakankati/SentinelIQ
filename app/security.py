@@ -78,6 +78,7 @@ def csrf_token():
 def init_security(app):
     app.session_interface = SessionCookies()
     app.extensions["registration_limiter"] = LoginLimiter()
+    app.extensions["recovery_limiter"] = LoginLimiter()
     app.extensions["login_limiter"] = LoginLimiter()
     app.jinja_env.globals["csrf_token"] = csrf_token
 
