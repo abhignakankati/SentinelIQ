@@ -8,6 +8,7 @@ from flask_login import login_required
 from app.extensions import db
 from app.models import Alert
 from app.services.ml_service import ml_service
+from app.services.labeled_csv import MAX_LABELED_ROWS
 from app.services.validation import MAX_FILE_BYTES, MAX_UPLOAD_ROWS
 from ml.domain import CLASS_DESCRIPTIONS, FEATURE_DESCRIPTIONS, PRESET_EXAMPLES, RECOMMENDED_ACTIONS, RISK_RULE_TEXT
 from ml.preprocess import CATEGORICAL_COLUMNS, FEATURE_COLUMNS
@@ -33,6 +34,7 @@ def analyze():
         active_page="analyze",
         feature_columns=FEATURE_COLUMNS,
         upload_limit=MAX_UPLOAD_ROWS,
+        labeled_limit=MAX_LABELED_ROWS,
         upload_mb=MAX_FILE_BYTES // (1024 * 1024),
         categorical_columns=CATEGORICAL_COLUMNS,
         feature_descriptions=FEATURE_DESCRIPTIONS,

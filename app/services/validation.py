@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import csv
 import io
 from typing import Tuple
 
 import numpy as np
 import pandas as pd
 
+from app.services.labeled_csv import summarize_labeled
 from ml.preprocess import CATEGORICAL_COLUMNS, FEATURE_COLUMNS, NUMERIC_COLUMNS, RAW_COLUMNS
 
 ALLOWED_EXTENSIONS = {".csv", ".txt"}
@@ -63,15 +65,15 @@ def _validate_and_coerce_dataframe(df: pd.DataFrame) -> pd.DataFrame:
     return clean.reset_index(drop=True)
 
 
-def validate_csv_upload(file_storage) -> Tuple[pd.DataFrame, str]:
-    """Validate an uploaded Flask FileStorage CSV/TXT file in NSL-KDD format."""
+def validate_csv_upload(file_storage) -> Tuple[pd.DataFrame | dict, str]:
+    """Return model inputs for NSL-KDD or a summary for supported labeled files."""
     if file_storage is None or not file_storage.filename:
         raise ValidationError("Please choose a CSV file to upload.")
 
     filename = file_storage.filename.strip()
     lower = filename.lower()
     if not any(lower.endswith(ext) for ext in ALLOWED_EXTENSIONS):
-        raise ValidationError("Only .csv or .txt files in NSL-KDD format are supported.")
+        raise ValidationError("Only .csv or .txt files are supported.")
 
     raw_bytes = file_storage.read()
     if not raw_bytes:
@@ -87,6 +89,13 @@ def validate_csv_upload(file_storage) -> Tuple[pd.DataFrame, str]:
     stripped = text.strip()
     if not stripped:
         raise ValidationError("The uploaded file contains only blank lines.")
+
+    try:
+        summary = summarize_labeled(stripped)
+    except (csv.Error, ValueError) as exc:
+        raise ValidationError(str(exc)) from exc
+    if summary is not None:
+        return summary, filename
 
     first_line = stripped.splitlines()[0]
     first_cells = [c.strip().lower() for c in first_line.split(",")]
@@ -113,7 +122,7 @@ def validate_csv_upload(file_storage) -> Tuple[pd.DataFrame, str]:
                 df_raw = df_raw.drop(columns=["label", "difficulty"])
             else:
                 raise ValidationError(
-                    f"Headerless CSV must have 41 feature columns (or 42/43 with label/difficulty); found {ncols}."
+                    f"Unsupported CSV format ({ncols} columns). Use the NSL-KDD sample (41 features), a labeled IP report or a labeled traffic file."
                 )
             df = df_raw
     except ValidationError:

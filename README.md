@@ -51,9 +51,18 @@ For a private server bound to 127.0.0.1, set `SENTINELIQ_LOCAL_REGISTRATION=1` b
 
 For a hosted workspace, leave local registration off. Set `SENTINELIQ_REGISTRATION_CODE` to a long random secret and share it privately with invited analysts. The code is reusable until rotated or removed and takes precedence over local registration. Analysts can view shared records and update alerts. With both settings unset, registration is disabled.
 
+## Analyze labeled CSVs
+
+In **Analyze**, upload either a labeled IP reputation report or a labeled traffic log. SentinelIQ detects columns by name, regardless of filename. Each file can contain up to 10,000 data rows and 5 MB. Results include a searchable table, a flagged-record filter and the ten most frequent values per group. Only use data you have permission to share with the server.
+
+- IP reports need ip_address, abuse_confidence_score (0 to 100), country_name, last_reported_at, label and risk_level. Malicious and suspicious labels are counted as flagged.
+- Traffic logs need timestamp, src_ip, dst_ip, src_port, dst_port, protocol, bytes_sent, bytes_received, label and attack_type. Use 0 for benign and 1 for attacks.
+
+These reports describe the supplied labels and disappear when you leave the page. They do not affect dashboard counts or the alert queue. Model predictions still require the NSL-KDD schema and have a 5,000-row limit.
+
 ## Five-minute walkthrough
 
-1. Sign in as **analyst**, open **Analyze** and download **Sample CSV**. Drop it onto the upload area and select **Analyze file**. UTF-8 CSV and TXT files can contain up to 5 MB and 5,000 records. Use the sample's 41 feature columns.
+1. Sign in as **analyst**, open **Analyze** and download **Sample CSV**. Drop it onto the upload area and select **Analyze file**. NSL-KDD UTF-8 CSV and TXT files can contain up to 5 MB and 5,000 records. Use the sample's 41 feature columns.
 2. Open an alert from the results. Compare the confidence, anomaly flag and feature contributions. Set the status to **Investigating**, add a note and save. Check **Status history**.
 3. In **Alerts**, filter by status, select records for a bulk update and export a filtered CSV or PDF. Only Admin can delete alerts.
 4. Send one event in **Live Monitor** to replay a historical KDDTest+ row. **Include simulation** adds replay data to Overview, Analytics and Alerts. It is off by default.

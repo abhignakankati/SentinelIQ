@@ -173,3 +173,8 @@ progress {--bar:var(--tone,var(--accent))}
   #experiments td:first-child:before {content:none}
   #experiments td:first-child {font-weight:650;color:var(--text)}
 }
+
+.report-totals {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:16px}
+.report-totals div {border-left:3px solid var(--accent);padding-left:14px;color:var(--secondary);font-size:13px}
+.report-totals strong {display:block;font-size:24px;color:var(--text);margin-bottom:5px}
+#results .bars li {overflow-wrap:anywhere}
