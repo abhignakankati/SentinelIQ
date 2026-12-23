@@ -1,4 +1,5 @@
 """Authentication boundaries across local and Firebase accounts."""
+import os
 import re
 import secrets
 from unittest.mock import Mock
@@ -55,6 +56,7 @@ def test_firebase_signup_login_and_reset(app, firebase):
     with app.app_context():
         u = User.query.filter_by(username="River").one()
         assert u.role == "Analyst" and not u.check_password(pw)
+        assert u.private_workspace is not None
     firebase.side_effect = [{}]
     assert submit(c, "/forgot-password", username="river").status_code == 200
     firebase.assert_called_with("sendOobCode", requestType="PASSWORD_RESET", email=email)
@@ -112,3 +114,88 @@ def test_firebase_email_login_and_no_local_fallback(app, firebase):
     firebase.side_effect = [{"localId": "uid1", "idToken": "login-token"},
                             {"users": [{"localId": "uid1", "emailVerified": True, "email": email}]}]
     assert submit(c, "/login", username=email, password=password).location == "/"
+
+
+@pytest.mark.parametrize("invitation", [None, "", "   "])
+def test_optional_invitation(app, firebase, invitation):
+    app.config["REGISTRATION_CODE"] = secrets.token_urlsafe()
+    c = app.test_client()
+    form = c.get("/register").text
+    assert "Invitation code (optional)" in form
+    assert "required" not in re.search(r'<input[^>]*name="invitation"[^>]*>', form)[0]
+    firebase.side_effect = [{"localId": "uid", "idToken": "token"}, {}]
+    fields = {} if invitation is None else {"invitation": invitation}
+    assert account(c, secrets.token_hex(4), email="river@example.org", **fields).status_code == 302
+    with app.app_context():
+        assert User.query.filter_by(username="River").one().private_workspace is not None
+
+
+def test_wrong_invitation_does_not_register(app, firebase):
+    app.config["REGISTRATION_CODE"] = secrets.token_urlsafe()
+    c = app.test_client()
+    response = account(c, secrets.token_hex(4), email="river@example.org", invitation="incorrect")
+    assert response.status_code == 403
+    assert b"leave it blank" in response.data
+    firebase.assert_not_called()
+
+
+def test_workspace_boundaries(app, firebase, monkeypatch):
+    from app.extensions import db
+    from app.models import Alert, Prediction, Upload
+
+    code = secrets.token_urlsafe()
+    app.config["REGISTRATION_CODE"] = code
+    clients = {}
+    ids = {}
+    for name, invitation in [("River", ""), ("Brook", ""), ("Team", code)]:
+        c = app.test_client()
+        password = secrets.token_urlsafe()
+        email = name.lower() + "@example.org"
+        firebase.side_effect = [{"localId": name, "idToken": "token"}, {},
+                                {"localId": name, "idToken": "token"},
+                                {"users": [{"localId": name, "emailVerified": True, "email": email}]}]
+        r = submit(c, "/register", username=name, password=password, confirm=password,
+                   email=email, invitation=invitation, role="Admin", workspace="shared")
+        assert r.status_code == 302
+        assert submit(c, "/login", username=name, password=password).location == "/"
+        with app.app_context():
+            user = User.query.filter_by(username=name).one()
+            assert user.role == "Analyst"
+            upload = Upload(filename=name, source_type="csv", uploaded_by=user.id)
+            pred = Prediction(upload=upload, predicted_class="DoS", protocol_type="tcp",
+                              service=name, flag="SF", confidence=.99, risk_level="Critical")
+            alert = Alert(prediction=pred, predicted_class="DoS", confidence=.99,
+                          risk_level="Critical", status="New", notes=name)
+            db.session.add(alert)
+            db.session.commit()
+            ids[name] = alert.id
+        clients[name] = c
+
+    admin = app.test_client()
+    assert submit(admin, "/login", username="admin", password=os.environ["SENTINELIQ_ADMIN_PASSWORD"]).status_code == 302
+    clients["admin"] = admin
+    monkeypatch.setattr("app.blueprints.api.export_alerts_pdf",
+                        lambda alerts, **kwargs: ",".join(a.notes for a in alerts).encode())
+    for name, client in clients.items():
+        own = "Team" if name == "admin" else name
+        assert client.get("/").status_code == 200
+        with client.session_transaction() as session:
+            headers = {"X-CSRFToken": session["_csrf"]}
+        for query in ("", "?include_simulation=1"):
+            assert client.get("/api/overview" + query).json["kpis"]["total_records"] == 1
+            assert client.get("/api/analytics" + query).json["by_service"] == [{"label": own, "count": 1}]
+            assert client.get("/api/alerts" + query).json["total"] == 1
+            assert client.get("/api/alerts/export/pdf" + query).text == own
+            assert len(client.get("/api/alerts/export/csv" + query).text.splitlines()) == 2
+        assert client.get(f"/api/alerts/{ids[own]}").status_code == 200
+        for other, ident in ids.items():
+            if other == own:
+                continue
+            assert client.get(f"/alerts/{ident}").status_code == 404
+            assert client.get(f"/api/alerts/{ident}").status_code == 404
+            assert client.patch(f"/api/alerts/{ident}", json={"notes": "x"}, headers=headers).status_code == 404
+            assert client.post("/api/alerts/bulk", headers=headers, json={
+                "alert_ids": [ids[own], ident], "status": "Resolved"}).status_code == 400
+            if name == "admin":
+                assert client.delete(f"/api/alerts/{ident}", headers=headers).status_code == 404
+        assert client.get(f"/api/alerts/{ids[own]}").json["alert"]["status"] == "New"

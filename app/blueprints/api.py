@@ -15,6 +15,7 @@ from werkzeug.exceptions import BadRequest
 
 from app.extensions import db
 from app.models import Alert, AlertHistory, Prediction, Upload, VALID_ALERT_STATUSES
+from app.services.workspaces import visible_alert, visible_alerts, visible_uploads
 from app.services.export_service import export_alerts_csv, export_alerts_pdf
 from app.services.ml_service import ml_service
 from app.services.validation import ValidationError, validate_csv_upload, validate_manual_record
@@ -121,12 +122,12 @@ def _include_simulation():
 
 
 def _predictions():
-    query = Prediction.query.join(Upload)
+    query = visible_uploads(Prediction.query.join(Upload))
     return query if _include_simulation() else query.filter(Upload.source_type != "simulation")
 
 
 def _alerts():
-    query = Alert.query.join(Prediction).join(Upload)
+    query = visible_alerts()
     return query if _include_simulation() else query.filter(Upload.source_type != "simulation")
 
 
@@ -447,7 +448,7 @@ def list_alerts():
 @api_bp.route("/alerts/<int:alert_id>", methods=["GET"])
 @login_required
 def get_alert_detail(alert_id: int):
-    alert = db.session.get(Alert, alert_id)
+    alert = visible_alert(alert_id)
     if alert is None:
         return jsonify({"error": "Alert not found."}), 404
 
@@ -493,7 +494,7 @@ def get_alert_detail(alert_id: int):
 @login_required
 def update_alert(alert_id: int):
     payload = _json_object()
-    alert = db.session.get(Alert, alert_id)
+    alert = visible_alert(alert_id)
     if alert is None:
         return jsonify({"error": "Alert not found."}), 404
 
@@ -542,7 +543,7 @@ def bulk_update_alerts():
     if new_status not in VALID_ALERT_STATUSES:
         return jsonify({"error": f"Invalid status. Choose one of: {', '.join(VALID_ALERT_STATUSES)}."}), 400
 
-    alerts = Alert.query.filter(Alert.id.in_(alert_ids)).all()
+    alerts = visible_alerts().filter(Alert.id.in_(alert_ids)).all()
     if len(alerts) != len(alert_ids):
         return jsonify({"error": "Some alerts no longer exist. Refresh the queue and try again."}), 400
     for alert in alerts:
@@ -564,7 +565,7 @@ def bulk_update_alerts():
 def delete_alert(alert_id: int):
     if not current_user.is_admin:
         return jsonify({"error": "Admin role is required to delete alerts."}), 403
-    alert = db.session.get(Alert, alert_id)
+    alert = visible_alert(alert_id)
     if alert is None:
         return jsonify({"error": "Alert not found."}), 404
     db.session.delete(alert)
