@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% set action = "Create account" if registering else "Sign in" %}
+{% block title %}{{ action }}{% endblock %}
 {% block content %}
 <div class="signin panel">
   <div class="signal">
@@ -15,18 +17,30 @@
     <p>Classify connection records, examine model decisions and triage alerts in one workspace.</p>
   </div>
   <div class="credentials stack">
-    <div><h1>Sign in</h1><p>Use your SentinelIQ workspace account.</p></div>
+    <div><h1>{{ action }}</h1><p>{{ "Join the workspace as an Analyst." if registering else "Use your SentinelIQ workspace account." }}</p></div>
     {% for category,msg in get_flashed_messages(with_categories=true) %}
       <div role="alert" class="notice {{ category }}">{{ msg }}</div>
     {% endfor %}
-    <form method="post" class="stack" id="login">
+    <form method="post" class="stack" id="login" data-busy="{{ 'Creating account' if registering else 'Signing in' }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <label>Username<input name="username" id="username" autocomplete="username" required value="{{ username or '' }}" placeholder="Enter username"></label>
-      <label>Password<span class="password"><input type="password" name="password" id="password" autocomplete="current-password" required placeholder="Enter password">
+      <label>Username<input name="username" id="username" autocomplete="username" {% if registering %}minlength="3" maxlength="64"{% endif %} required value="{{ username or '' }}" placeholder="Enter username"></label>
+      <label>Password<span class="password"><input type="password" name="password" id="password" {% if registering %}autocomplete="new-password" minlength="12" maxlength="128"{% else %}autocomplete="current-password"{% endif %} required placeholder="Enter password">
         <button type="button" class="square" id="reveal" aria-label="Show password" aria-pressed="false">{{ icon('eye') }}</button>
       </span></label>
-      <button class="action" type="submit">{{ icon('log-in') }} Sign in</button>
+      {% if registering %}
+      <small>Use 12 to 128 characters for your password.</small>
+      <label>Confirm password<input type="password" name="confirm" autocomplete="new-password" required placeholder="Repeat password"></label>
+      {% if invite_required %}
+      <label>Invitation code<input type="password" name="invitation" autocomplete="off" required placeholder="Enter workspace code"></label>
+      {% endif %}
+      {% endif %}
+      <button class="action" type="submit">{{ icon('user-plus' if registering else 'log-in') }} {{ action }}</button>
     </form>
+    {% if registering %}
+    <p>Already have an account? <a class="link" href="{{ url_for('auth.login') }}">Sign in</a></p>
+    {% elif can_register %}
+    <p>New to SentinelIQ? <a class="link" href="{{ url_for('auth.register') }}">Create account</a></p>
+    {% endif %}
     {% if demo_accounts %}<aside><strong>Demo accounts</strong>
       {% for username,password in demo_accounts.items() %}<p>{{ username }} / <code>{{ password }}</code></p>{% endfor %}
     </aside>{% endif %}
